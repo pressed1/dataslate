@@ -21,11 +21,12 @@
       const pts = X.total(DATA, l);
       return `<div class="li" role="button" tabindex="0" data-open="${esc(l.id)}"><h3>${esc(l.name || 'Untitled list')}</h3><span class="pts">${pts}<small style="font-size:14px;color:var(--mut)">/${l.limit}</small></span>
         <span class="mut">${esc(l.fac || 'No faction')}${l.chapter ? ' · ' + esc(chName(l.chapter)) : ''}${l.dets.length ? ' · ' + esc(l.dets.join(' + ')) : ''} · ${l.units.length} unit${l.units.length === 1 ? '' : 's'}</span>
-        ${l.units.length ? `<button class="deploy sm" type="button" data-deploy="${esc(l.id)}">Deploy ›</button>` : ''}</div>`;
+        <div class="lact">${l.units.length ? `<button class="deploy sm" type="button" data-deploy="${esc(l.id)}">Deploy ›</button>` : '<span></span>'}<button class="trash" type="button" data-del="${esc(l.id)}" aria-label="Delete ${esc(l.name || 'Untitled list')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12.5A1.5 1.5 0 0 0 8.5 21h7a1.5 1.5 0 0 0 1.5-1.5L18 7M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/></svg></button></div></div>`;
     }).join('') : '<div class="empty">No lists yet. Tap the <b>+</b> button to build a new list or import one you already have.</div>';
   }
   $('lists').addEventListener('click', (e) => {
     const d = e.target.closest('[data-deploy]'); if (d) { deploy(X.get(d.dataset.deploy)); return; }
+    const del = e.target.closest('[data-del]'); if (del) { const l = X.get(del.dataset.del); if (l) askDelete(l, () => { X.remove(l.id); renderLists(); toast('List deleted'); }); return; }
     const b = e.target.closest('[data-open]'); if (b) { L = X.get(b.dataset.open); if (L) renderEdit(); }
   });
   $('lists').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-open]')) { e.preventDefault(); e.target.click(); } });
@@ -282,7 +283,19 @@
   function deploy(list) { if (!list || !list.units.length) { toast('Add some units first'); return; } X.put(list); try { localStorage.setItem('dataslate-newgame', list.id); } catch (e) {} location.href = 'battle.html'; }
   $('play').onclick = () => deploy(L);
   $('dup').onclick = () => { const c = JSON.parse(JSON.stringify(L)); c.id = X.blank().id; c.name = (L.name || 'Untitled list') + ' (copy)'; c.created = Date.now(); L = X.put(c); renderEdit(); toast('Duplicated'); };
-  $('del').onclick = () => { if (!confirm(`Delete “${L.name || 'Untitled list'}”? This can’t be undone.`)) return; X.remove(L.id); L = null; renderLists(); };
+  /* delete confirmation: asked every time */
+  let onConfirm = null, lastFocus = null;
+  function askDelete(list, ok) {
+    lastFocus = document.activeElement; onConfirm = ok;
+    $('cfText').textContent = `Delete “${list.name || 'Untitled list'}”? This can’t be undone.`;
+    $('confirm').hidden = false; $('cfNo').focus();
+  }
+  function closeConfirm() { $('confirm').hidden = true; onConfirm = null; if (lastFocus && document.contains(lastFocus)) lastFocus.focus(); }
+  $('cfNo').onclick = closeConfirm;
+  $('cfYes').onclick = () => { const f = onConfirm; closeConfirm(); if (f) f(); };
+  $('confirm').addEventListener('click', (e) => { if (e.target.id === 'confirm') closeConfirm(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('confirm').hidden) closeConfirm(); });
+  $('del').onclick = () => askDelete(L, () => { X.remove(L.id); L = null; renderLists(); toast('List deleted'); });
 
   /* ---------- boot ---------- */
   (async () => {
