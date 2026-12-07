@@ -185,11 +185,11 @@
     const rows = ws.map((w) => `<tr><td><b>${esc(w.n)}</b>${w.kw ? `<div class="mut wkw">${esc(w.kw)}</div>` : ''}</td><td>${esc(w.r || '—')}</td><td>${esc(w.A)}</td><td>${w.k ? w.k + '+' : '—'}</td><td>${esc(w.S)}</td><td>${esc(w.AP)}</td><td>${esc(w.D)}</td></tr>`).join('');
     return `<details class="gear wp"><summary><span>Weapon profiles</span><span class="mut">${ws.length} profile${ws.length > 1 ? 's' : ''}</span></summary><div class="wtw"><table class="wt"><thead><tr><th>Weapon</th><th>Range</th><th>A</th><th>BS/WS</th><th>S</th><th>AP</th><th>D</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
   }
-  /* a unit's own characteristics: Movement, Leadership, Wounds (per model) */
+  /* a unit's own characteristics: M, T, Sv, W (per model), Ld, OC */
   function statRow(u) {
     const st = u.st || {};
     const cell = (k, l) => `<div class="sv"><span>${l}</span><b>${esc(st[k] ?? '–')}</b></div>`;
-    return `<div class="stats" aria-label="Unit characteristics">${cell('M', 'Move')}${cell('LD', 'Leadership')}${cell('W', 'Wounds')}</div>`;
+    return `<div class="stats" aria-label="Unit characteristics">${cell('M', 'M')}${cell('T', 'T')}${cell('SV', 'Sv')}${cell('W', 'W')}${cell('LD', 'Ld')}${cell('OC', 'OC')}</div>`;
   }
   function unitCard(e) {
     const u = D(e.n); const pts = X.entryPts(DATA, L, e); const m = X.entryModels(DATA, L, e);
