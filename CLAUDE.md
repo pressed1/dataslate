@@ -9,6 +9,8 @@ Free, non-commercial, shared only with friends. Not affiliated with Games Worksh
   publish when he says "publish", or immediately only for something that breaks a game/list.
   GitHub Pages has a soft limit of ~10 builds/hour (we hit it once).
 - Work on a local `features` branch; fast-forward `main` and push once per publish.
+- **Before starting work and before every publish, `git fetch origin main` and rebase onto it.** Other chats may have
+  pushed (one did: build 18 came from another session). Never force-push. Only one chat should publish at a time.
 - Every publish: bump `CACHE` in `sw.js` (`dataslate-vN`; the home screen shows "App build N"),
   add an entry at the top of `APP_NOTES` in `notes.js`, then push. He updates with **Reload app** on the home screen.
 - Check the Pages run after pushing: `gh api "repos/pressed1/dataslate/actions/runs?per_page=3"`.
