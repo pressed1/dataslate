@@ -188,14 +188,17 @@
     const enhOpts = `<option value="">None</option>` + enh.map((x) => `<option value="${esc(x.n)}"${x.n === e.enh ? ' selected' : ''}>${esc(x.n)} · +${x.pts} pts${x.up ? ' (upgrade)' : ''}</option>`).join('') + (e.enh && !enh.some((x) => x.n === e.enh) ? `<option selected value="${esc(e.enh)}">${esc(e.enh)} (not available)</option>` : '');
     const canLeadAny = ch && ((u.lt && u.lt.length) || (u.ld && u.ld.length));
     const targets = canLeadAny ? L.units.filter((x) => x.id !== e.id && !X.isChar(D(x.n) || {})) : [];
-    const leadOpts = `<option value="">Not leading a unit</option>` + targets.map((x) => { const T = D(x.n); const ok = T && X.canLead(u, T); const n = L.units.filter((y) => y.n === x.n).length > 1 ? ` (${L.units.filter((y) => y.n === x.n).indexOf(x) + 1})` : ''; return `<option value="${esc(x.id)}"${x.id === e.lead ? ' selected' : ''}${!ok && x.id !== e.lead ? ' disabled' : ''}>${esc(x.n)}${n}${ok ? '' : ' (can’t lead)'}</option>`; }).join('');
+    const leadable = targets.filter((x) => { const T = D(x.n); return T && X.canLead(u, T); });
+    const curBad = e.lead && !leadable.some((x) => x.id === e.lead) ? L.units.find((x) => x.id === e.lead) : null;
+    const dupNo = (x) => L.units.filter((y) => y.n === x.n).length > 1 ? ` (${L.units.filter((y) => y.n === x.n).indexOf(x) + 1})` : '';
+    const leadOpts = `<option value="">Not leading a unit</option>` + leadable.map((x) => `<option value="${esc(x.id)}"${x.id === e.lead ? ' selected' : ''}>${esc(x.n)}${dupNo(x)}</option>`).join('') + (curBad ? `<option value="${esc(curBad.id)}" selected>${esc(curBad.n)} (can’t lead)</option>` : '');
     const sub = [m > 1 ? `${m} models` : '', u ? u.kw.filter((k) => /^(Infantry|Vehicle|Monster|Mounted|Beast|Swarm|Epic Hero|Battleline|Dedicated Transport|Fly|Titanic)$/i.test(k)).join(' · ') : 'Not in the current datasheets',
       leader ? `Led by ${leader.n}` : '', e.lead ? `Leading ${(L.units.find((x) => x.id === e.lead) || {}).n || ''}` : ''].filter(Boolean).join(' · ');
     return `<div class="u${e.lead ? ' led' : ''}" data-u="${esc(e.id)}">
       <div class="uh"><div class="n">${esc(e.n)}${e.warlord ? '<span class="tag">Warlord</span>' : ''}${e.enh ? '<span class="tag" style="background:var(--line);color:var(--ink)">Enhanced</span>' : ''}</div><div class="p">${pts}</div><div class="sub">${esc(sub)}</div></div>
       ${u && u.p && u.p.length > 1 ? `<div class="sizes" role="group" aria-label="Unit size">${sizes}</div>` : ''}
       <div class="uc">
-        ${canLeadAny ? `<label class="f">Leading<select data-k="lead">${leadOpts}</select></label>` : ''}
+        ${canLeadAny && (leadable.length || curBad) ? `<label class="f">Leading<select data-k="lead">${leadOpts}</select></label>` : canLeadAny ? '<p class="note" style="margin:0;align-self:end">No unit in this list it can lead yet.</p>' : ''}
         ${enh.length || e.enh ? `<label class="f">${ch && !u.epic ? 'Enhancement' : 'Upgrade'}<select data-k="enh">${enhOpts}</select></label>` : ''}
       </div>
       ${gearRows ? `<details class="gear"><summary><span>Wargear</span><span class="mut">${esc(gearTxt.join(', ') || 'none')}</span></summary>${gearRows}</details>` : ''}
