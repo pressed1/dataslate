@@ -69,11 +69,11 @@ function detectFaction(lines) {
 function detectDetachment(lines, fac) {
   const dets = (DATA.fac[fac]?.dets || []).map((d) => d.n);
   const found = [];
-  for (const l of lines) { const n = norm(l.replace(/^detachments?\s*:?/i, '')); for (const d of dets) if ((n === norm(d) || n.startsWith(norm(d))) && !found.includes(d)) found.push(d); }
+  for (const l of lines) for (const part of l.replace(/^\s*detachments?\s*:?/i, '').split(/,|\+|\/|;/)) { const n = norm(part); if (!n) continue; for (const d of dets) if ((n === norm(d) || n.startsWith(norm(d))) && !found.includes(d)) found.push(d); }
   return found.join(' + ');
 }
 function matchUnit(text, fac) {
-  const n = norm(text.replace(/^\d+\s*x\s*/i, ''));
+  const n = norm(text.replace(/^\d+\s*[x×]\s*/i, '').replace(/\s*[x×]\s*\d+\s*$/i, ''));
   if (!n) return null;
   const pool = fac ? (byFac[fac] || []) : DATA.units;
   let best = pool.find((u) => norm(u.n) === n) || DATA.units.find((u) => norm(u.n) === n);
@@ -90,29 +90,39 @@ function parseList(text) {
   const det = fac ? detectDetachment(lines, fac) : '';
   const units = []; let cur = null;
   const ptsRe = /[\(\[]\s*([\d,]+)\s*(?:points|pts|pt)\s*[\)\]]|[\s:]([\d,]+)\s*(?:points|pts)\s*$/i;
-  let first = true;
+  let first = true, top = -1;
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line) continue;
     const isFirst = first; first = false;
-    const indented = /^\s{2,}|^\s*[•◦\-\*·]/.test(rawLine) || /^[•◦\-\*·]/.test(line);
-    const clean = line.replace(/^[•◦\-\*·+]+\s*/, '');
+    const indented = /^\s{2,}|^\s*[•◦\-\*·└├│┗┣╰]/.test(rawLine) || /^[•◦\-\*·└├│┗┣╰]/.test(line);
+    let clean = line.replace(/^[•◦\-\*·+└├│┗┣╰─\s]+/, '');
+    // "└ Leads: Allarus Custodians ×3 (270 pts)": a bodyguard unit led by the unit above
+    const lm = clean.match(/^(?:leads?|leading|attached to|attached|bodyguard)\s*:\s*/i);
+    if (lm) clean = clean.slice(lm[0].length);
     const pm = clean.match(ptsRe);
-    if (pm && !indented && !/^\+\+|^strike force|^incursion|^onslaught|army roster|^\+/i.test(clean)) {
+    const upgrade = pm && /[\(\[]\s*\+/.test(clean);
+    let asUnit = pm && !upgrade && (!indented || lm) && !/^\+\+|^strike force|^incursion|^onslaught|army roster|^\+|^total|^battle size/i.test(clean);
+    if (pm && !upgrade && indented && !lm) { const nm = clean.slice(0, pm.index).replace(/[:\-–]\s*$/, '').trim(); const x = matchUnit(nm, fac); if (x && norm(x.n) === norm(nm.replace(/^\d+\s*[x×]\s*/i, '').replace(/\s*[x×]\s*\d+\s*$/i, ''))) asUnit = true; }
+    if (asUnit) {
       const pts = +(pm[1] || pm[2]).replace(/,/g, '');
       let name = clean.slice(0, pm.index).replace(/[:\-–]\s*$/, '').trim();
       const tail = clean.slice(pm.index + pm[0].length).replace(/^\s*[:\-–]\s*/, '');
-      const mult = name.match(/^(\d+)\s*x\s+/i);
-      if (mult) name = name.slice(mult[0].length);
-      const u = matchUnit(name, fac);
+      let models = null;
+      const mult = name.match(/^(\d+)\s*[x×]\s*/i); if (mult) { models = +mult[1]; name = name.slice(mult[0].length); }
+      const suf = name.match(/\s*[x×]\s*(\d+)\s*$/i); if (suf) { models = +suf[1]; name = name.slice(0, suf.index).trim(); }
+      let u = matchUnit(name, fac);
+      if (isFirst && u && (pts >= 500 || norm(u.n) !== norm(name))) { cur = null; continue; } // list title line
       if (u && u.n && norm(name) !== norm(fac) && pts < 3000) {
-        cur = {name: u.n, typed: name, fac: u.f, pts, models: mult ? +mult[1] : null, enh: '', warlord: false, gear: [], childCount: 0};
+        cur = {name: u.n, typed: name, fac: u.f, pts, models, enh: '', warlord: false, gear: [], childCount: 0};
+        if (lm && top >= 0) cur.ledBy = top;
         units.push(cur);
       } else if (!u && isFirst) { cur = null;
       } else if (!u && pts < 1000 && name.length > 2 && !/army|roster|list|points|strike force/i.test(name)) {
-        cur = {name: '', typed: name, fac, pts, models: null, enh: '', warlord: false, gear: [], childCount: 0};
+        cur = {name: '', typed: name, fac, pts, models, enh: '', warlord: false, gear: [], childCount: 0};
         units.push(cur);
       } else cur = null;
+      if (cur && !lm) top = units.length - 1;
       if (cur && tail) parseChild(cur, tail);
       continue;
     }
@@ -126,10 +136,10 @@ function parseList(text) {
 }
 function parseChild(u, text) {
   for (const part of text.split(/,\s*(?![^()]*\))/)) {
-    const t = part.trim(); if (!t) continue;
+    const t = part.replace(/^[\s·•◦\-\*]+/, '').trim(); if (!t) continue;
     if (/^warlord$/i.test(t)) { u.warlord = true; continue; }
     const em = t.match(/^enhancements?\s*:\s*(.+)$/i); if (em) { u.enh = em[1].replace(/\s*[\(\[].*$/, '').trim(); continue; }
-    const cm = t.match(/^(\d+)\s*x\s+(.+)$/i);
+    const cm = t.match(/^(\d+)\s*[x×]\s*(.+)$/i);
     if (cm) {
       const d = u.name ? ds(u.fac, u.name) : null;
       const what = norm(cm[2]);
@@ -460,7 +470,7 @@ function bind() {
       const msg = document.querySelector(`[data-pmsg="${i}"]`);
       if (!r.units.length) { msg.textContent = 'No units found. Check the list has points next to each unit, or try Read it with Claude.'; return; }
       if (r.fac) p.faction = r.fac; if (r.det) p.detachment = r.det;
-      p.units = r.units.map(makeUnit); save(); renderSetup();
+      p.units = r.units.map(makeUnit); r.units.forEach((x, k) => { if (x.ledBy != null && p.units[x.ledBy]) p.units[x.ledBy].attach = p.units[k].id; }); save(); renderSetup();
       const bad = r.units.filter((u) => !u.name).length;
       document.querySelector(`[data-pmsg="${i}"]`).textContent = `Imported ${r.units.length} units${bad ? `, ${bad} need matching to a datasheet below` : ''}.`;
     }
