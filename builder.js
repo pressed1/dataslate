@@ -185,6 +185,12 @@
     const rows = ws.map((w) => `<tr><td><b>${esc(w.n)}</b>${w.kw ? `<div class="mut wkw">${esc(w.kw)}</div>` : ''}</td><td>${esc(w.r || '—')}</td><td>${esc(w.A)}</td><td>${w.k ? w.k + '+' : '—'}</td><td>${esc(w.S)}</td><td>${esc(w.AP)}</td><td>${esc(w.D)}</td></tr>`).join('');
     return `<details class="gear wp"><summary><span>Weapon profiles</span><span class="mut">${ws.length} profile${ws.length > 1 ? 's' : ''}</span></summary><div class="wtw"><table class="wt"><thead><tr><th>Weapon</th><th>Range</th><th>A</th><th>BS/WS</th><th>S</th><th>AP</th><th>D</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
   }
+  /* a unit's own characteristics: Movement, Leadership, Wounds (per model) */
+  function statRow(u) {
+    const st = u.st || {};
+    const cell = (k, l) => `<div class="sv"><span>${l}</span><b>${esc(st[k] ?? '–')}</b></div>`;
+    return `<div class="stats" aria-label="Unit characteristics">${cell('M', 'Move')}${cell('LD', 'Leadership')}${cell('W', 'Wounds')}</div>`;
+  }
   function unitCard(e) {
     const u = D(e.n); const pts = X.entryPts(DATA, L, e); const m = X.entryModels(DATA, L, e);
     const leader = L.units.find((x) => x.lead === e.id);
@@ -211,6 +217,7 @@
       leader ? `Led by ${leader.n}` : '', e.lead ? `Leading ${(L.units.find((x) => x.id === e.lead) || {}).n || ''}` : ''].filter(Boolean).join(' · ');
     return `<div class="u${e.lead ? ' led' : ''}" data-u="${esc(e.id)}">
       <div class="uh"><div class="n">${esc(e.n)}${e.warlord ? '<span class="tag">Warlord</span>' : ''}${e.enh ? '<span class="tag" style="background:var(--line);color:var(--ink)">Enhanced</span>' : ''}</div><div class="p">${pts}</div><div class="sub">${esc(sub)}</div></div>
+      ${u ? statRow(u) : ''}
       ${u && u.p && u.p.length > 1 ? `<div class="sizes" role="group" aria-label="Unit size">${sizes}</div>` : ''}
       <div class="uc">
         ${canLeadAny && (leadable.length || curBad) ? `<label class="f">Leading<select data-k="lead">${leadOpts}</select></label>` : canLeadAny ? '<p class="note" style="margin:0;align-self:end">No unit in this list it can lead yet.</p>' : ''}
