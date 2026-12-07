@@ -1,5 +1,5 @@
 /* Offline support: cache the app shell; datasheets live in IndexedDB. */
-const CACHE = 'dataslate-v15';
+const CACHE = 'dataslate-v16';
 const MAPS = 'dataslate-maps';
 const SHELL = ['./', './index.html', './battle.html', './calc.html', './builder.html', './builder.js', './lists.js', './listparse.js', './qr.js', './notes.html', './notes.js', './datagen.js', './tracker.js', './calc.js', './engine.js', './data.js', './nav.css',
   './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];

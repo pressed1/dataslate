@@ -92,6 +92,10 @@ main{max-width:900px;margin:0 auto;padding:18px max(4vw,14px) 30px}
 .det input{width:18px;height:18px;accent-color:var(--red2)}
 .det.on{border-color:var(--red2);background:light-dark(#fbeef0,#2a1417)}
 .det .dp{font-size:12px;font-weight:700;color:var(--mut)}
+.det{border-radius:14px;padding:8px 14px;align-items:flex-start}.det input{margin-top:3px}
+.dn{display:flex;flex-direction:column;gap:3px}.dmeta{display:flex;flex-wrap:wrap;gap:4px 6px;font-size:12px}
+.fd{color:var(--mut);font-weight:600}.uq{background:var(--gold);color:#2a1a00;border-radius:999px;padding:0 7px;font-weight:700}
+.why{color:var(--bad);font-weight:600}.det.dim{opacity:.5;cursor:not-allowed}
 /* warnings */
 .warns{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
 .warns li{padding:8px 12px;border-radius:8px;border-left:4px solid var(--warn);background:var(--bg);font-size:14px}
@@ -176,6 +180,8 @@ textarea.out{width:100%;min-height:220px;border:1px solid var(--line);border-rad
       </div>
       <h3 style="margin:16px 0 8px;font-size:17px">Detachments <span class="note" id="dpNote" style="font-family:Inter,sans-serif"></span></h3>
       <div class="dets" id="dets"></div>
+      <label class="f" id="dispWrap" style="margin-top:14px;max-width:340px" hidden>Force disposition<select id="lDisp"></select></label>
+      <p class="note" style="margin-top:6px">Your disposition sets your primary mission and the deployment map in games.</p>
     </div>
     <div class="card" id="warnCard"><h2>Checks</h2><ul class="warns" id="warns"></ul></div>
     <h2 class="cz" style="margin:20px 0 0;font-size:24px">Units</h2>

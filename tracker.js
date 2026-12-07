@@ -96,6 +96,7 @@ function makeUnit(u) {
 function applyList(p, list) {
   const X = window.Lists; if (!X || !list) return 0;
   p.faction = list.fac; p.detachment = list.dets.join(' + '); p.listText = X.toText(DATA, list); p.listName = list.name || '';
+  const fdp = X.dispOf ? X.dispOf(DATA, list) : ''; if (fdp) p.disp = fdp;
   const ids = {};
   p.units = list.units.map((e) => { const u = makeUnit({name: e.n, fac: list.fac, pts: X.entryPts(DATA, list, e), models: X.entryModels(DATA, list, e), enh: e.enh, warlord: e.warlord, gear: X.wargear(DATA, list, e)}); ids[e.id] = u.id; return u; });
   list.units.forEach((e, i) => { if (e.lead && ids[e.lead]) p.units[i].attach = ids[e.lead]; });

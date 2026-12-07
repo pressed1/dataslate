@@ -130,6 +130,12 @@
     const tier = (u.p || [])[e.size || 0]; if (tier) return +tier[0];
     const g = {}; (u.L || []).forEach((l) => { g[l.a] = (g[l.a] || 0) + l.mn; }); return Math.max(1, Object.values(g).reduce((a, b) => a + b, 0));
   }
+  /* force dispositions the chosen detachments allow */
+  function dispOptions(DATA, list) {
+    const out = []; for (const d of detsFor(DATA, list).filter((d) => list.dets.includes(d.n))) for (const x of [d.fd, d.fa]) if (x && !out.includes(x)) out.push(x);
+    return out;
+  }
+  function dispOf(DATA, list) { const o = dispOptions(DATA, list); return o.includes(list.disp) ? list.disp : (o[0] || ''); }
   const total = (DATA, list) => list.units.reduce((z, e) => z + entryPts(DATA, list, e), 0);
   const dpUsed = (DATA, list) => detsFor(DATA, list).filter((d) => list.dets.includes(d.n)).reduce((z, d) => z + (+d.dp || 0), 0);
 
@@ -141,6 +147,9 @@
     const dp = dpUsed(DATA, list);
     if (!list.dets.length) out.push({lvl: 'warn', t: 'No detachment picked.'});
     if (dp > 3) out.push({lvl: 'bad', t: `Detachments use ${dp} DP; the limit is 3.`});
+    const uq = {}; for (const d of detsFor(DATA, list).filter((d) => list.dets.includes(d.n))) if (d.u) (uq[d.u] ||= []).push(d.n);
+    for (const [k, ns] of Object.entries(uq)) if (ns.length > 1) out.push({lvl: 'bad', t: `Only one ${k} detachment is allowed: ${ns.join(', ')}.`});
+    if (list.dets.length && !dispOf(DATA, list)) out.push({lvl: 'warn', t: 'No force disposition set.'});
     const counts = {};
     for (const e of list.units) counts[e.n] = (counts[e.n] || 0) + 1;
     for (const [n, c] of Object.entries(counts)) {
@@ -183,6 +192,7 @@
     L.push(list.fac + (list.chapter ? ` (${list.chapter.replace(/([a-z])([A-Z])/g, '$1 $2')})` : ''));
     L.push(`${SIZE(list.limit)} (${list.limit} Points)`);
     for (const d of list.dets) L.push(d);
+    const fdisp = dispOf(DATA, list); if (fdisp) L.push(`Force Disposition: ${fdisp}`);
     L.push('');
     const groups = [['CHARACTERS', (u) => u && isChar(u)], ['BATTLELINE', (u) => u && !isChar(u) && kwHas(u, 'Battleline')], ['DEDICATED TRANSPORTS', (u) => u && !isChar(u) && kwHas(u, 'Dedicated Transport')], ['OTHER DATASHEETS', () => true]];
     const done = new Set();
@@ -210,7 +220,7 @@
   const unb64u = (s) => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const b = atob(s); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
   async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
   async function pack(list) {
-    const o = {v: 1, n: list.name || '', f: list.fac, c: list.chapter || '', l: list.limit, d: list.dets, u: list.units.map((e) => {
+    const o = {v: 1, n: list.name || '', f: list.fac, c: list.chapter || '', l: list.limit, d: list.dets, p: list.disp || '', u: list.units.map((e) => {
       const a = [e.n, e.size || 0]; const x = {};
       if (e.opts && Object.keys(e.opts).length) x.o = e.opts; if (e.warlord) x.w = 1; if (e.enh) x.e = e.enh;
       if (e.lead) { const k = list.units.findIndex((y) => y.id === e.lead); if (k >= 0) x.l = k; }
@@ -224,11 +234,11 @@
     if (s[0] === '1') { if (typeof DecompressionStream !== 'function') throw new Error('This browser can’t open compressed lists.'); bytes = await pipe(bytes, new DecompressionStream('deflate-raw')); }
     const o = JSON.parse(new TextDecoder().decode(bytes));
     if (!o || o.v !== 1 || !Array.isArray(o.u)) throw new Error('That link doesn’t contain a Dataslate list.');
-    const l = blank(o.f); l.name = o.n || ''; l.chapter = o.c || ''; l.limit = +o.l || 2000; l.dets = Array.isArray(o.d) ? o.d : [];
+    const l = blank(o.f); l.name = o.n || ''; l.chapter = o.c || ''; l.limit = +o.l || 2000; l.dets = Array.isArray(o.d) ? o.d : []; l.disp = o.p || '';
     l.units = o.u.map((a) => { const x = a[2] || {}; return {id: uid(), n: a[0], size: +a[1] || 0, opts: x.o || {}, warlord: !!x.w, enh: x.e || '', lead: '', _l: x.l}; });
     l.units.forEach((e) => { if (e._l != null && l.units[e._l]) e.lead = l.units[e._l].id; delete e._l; });
     return l;
   }
   function shareLink(packed) { return new URL('builder.html', location.href).href.split('#')[0] + '#share=' + packed; }
-  window.Lists = {pack, unpack, shareLink, sizeLines, priceFor, tableFor, copyIndex, optChoice, wargear, all, get, put, remove, blank, uid, ds, chapters, unitsFor, detsFor, enhFor, canLead, entryPts, entryModels, total, dpUsed, check, toText, SIZE, isChar, kwHas, norm};
+  window.Lists = {dispOptions, dispOf, pack, unpack, shareLink, sizeLines, priceFor, tableFor, copyIndex, optChoice, wargear, all, get, put, remove, blank, uid, ds, chapters, unitsFor, detsFor, enhFor, canLead, entryPts, entryModels, total, dpUsed, check, toText, SIZE, isChar, kwHas, norm};
 })();

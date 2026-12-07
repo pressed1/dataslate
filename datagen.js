@@ -242,7 +242,7 @@
 
 
   /* ---- leader -> bodyguard links: lt = [[faction, unit name], ...] ---- */
-  const FMT = 7;
+  const FMT = 8;
   const words = (s) => String(s).toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean)
     .map((w) => w.replace(/men$/, 'man').replace(/(?<=..)(es|s)$/, ''));
   function nameMatch(target, name) {
@@ -400,6 +400,7 @@
       for (const [dn, dd] of Object.entries(f.detData)) {
         if (dn.startsWith('_') || !isDict(dd)) continue;
         const d = {n: dn, dp: get(dd, 'dp', 2), ch: get(dd, 'chapter'), r: [], s: [], e: []};
+        if (T(get(dd, 'unique'))) d.u = S(dd.unique); if (T(get(dd, 'fd'))) d.fd = S(dd.fd); if (T(get(dd, 'fdAlt'))) d.fa = S(dd.fdAlt);
         if ((get(dd, 'rule', '') + dn).toLowerCase().includes('deathwatch') && fac === 'Adeptus Astartes') d.ch = 'Deathwatch';
         for (const e of ctxrules[dn] || []) {
           const txt = get(e, 'name', '') + ' ' + get(e, 'desc', '');

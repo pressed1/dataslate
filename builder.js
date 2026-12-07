@@ -20,7 +20,7 @@
     $('lists').innerHTML = ls.length ? ls.map((l) => {
       const pts = X.total(DATA, l);
       return `<div class="li" role="button" tabindex="0" data-open="${esc(l.id)}"><h3>${esc(l.name || 'Untitled list')}</h3><span class="pts">${pts}<small style="font-size:14px;color:var(--mut)">/${l.limit}</small></span>
-        <span class="mut">${esc(l.fac || 'No faction')}${l.chapter ? ' · ' + esc(chName(l.chapter)) : ''}${l.dets.length ? ' · ' + esc(l.dets.join(' + ')) : ''} · ${l.units.length} unit${l.units.length === 1 ? '' : 's'}</span>
+        <span class="mut">${esc(l.fac || 'No faction')}${l.chapter ? ' · ' + esc(chName(l.chapter)) : ''}${l.dets.length ? ' · ' + esc(l.dets.join(' + ')) : ''}${X.dispOf(DATA, l) ? ' · ' + esc(X.dispOf(DATA, l)) : ''} · ${l.units.length} unit${l.units.length === 1 ? '' : 's'}</span>
         <div class="lact">${l.units.length ? `<button class="deploy sm" type="button" data-deploy="${esc(l.id)}">Deploy ›</button>` : '<span></span>'}<button class="trash" type="button" data-del="${esc(l.id)}" aria-label="Delete ${esc(l.name || 'Untitled list')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12.5A1.5 1.5 0 0 0 8.5 21h7a1.5 1.5 0 0 0 1.5-1.5L18 7M9 7V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V7"/></svg></button></div></div>`;
     }).join('') : '<div class="empty">No lists yet. Tap the <b>+</b> button to build a new list or import one you already have.</div>';
   }
@@ -72,6 +72,8 @@
     }
     const detNames = X.detsFor(DATA, l).map((d) => d.n);
     l.dets = (r.det ? r.det.split(' + ') : []).filter((d) => detNames.includes(d));
+    const dispNames = (DATA.mis && DATA.mis.disp) || ['Take and Hold', 'Purge the Foe', 'Disruption', 'Reconnaissance', 'Priority Assets'];
+    const fdLine = lines.find((x) => /disposition/i.test(x)) || ''; l.disp = dispNames.find((d) => n(fdLine).includes(n(d))) || '';
     const map = {}; const missed = [];
     r.units.forEach((u, k) => {
       const d = u.name ? X.ds(DATA, fac, u.name) : null;
@@ -148,11 +150,22 @@
   }
   function renderDets() {
     const ds = X.detsFor(DATA, L), dp = X.dpUsed(DATA, L);
+    const chosen = ds.filter((d) => L.dets.includes(d.n));
     $('dpNote').textContent = `${dp} of 3 DP used`;
     $('dets').innerHTML = ds.length ? ds.map((d) => {
       const on = L.dets.includes(d.n);
-      return `<label class="det${on ? ' on' : ''}"><input type="checkbox" data-det="${esc(d.n)}"${on ? ' checked' : ''}>${esc(d.n)} <span class="dp">${d.dp} DP</span></label>`;
+      const clash = !on && d.u && chosen.some((c) => c.u === d.u);
+      const over = !on && dp + (+d.dp || 0) > 3;
+      const why = clash ? `${d.u} already taken` : over ? 'Not enough DP' : '';
+      return `<label class="det${on ? ' on' : ''}${why ? ' dim' : ''}"><input type="checkbox" data-det="${esc(d.n)}"${on ? ' checked' : ''}${why ? ' disabled' : ''}>
+        <span class="dn"><span class="dname">${esc(d.n)} <span class="dp">${d.dp} DP</span></span>
+        <span class="dmeta"><span class="fd">${esc(d.fd || 'No disposition')}${d.fa ? ` or ${esc(d.fa)}` : ''}</span>${d.u ? `<span class="uq">${esc(d.u)}</span>` : ''}${why ? `<span class="why">${esc(why)}</span>` : ''}</span></span></label>`;
     }).join('') : '<p class="note">No detachments in the datasheets for this faction.</p>';
+    const opts = X.dispOptions(DATA, L); const cur = X.dispOf(DATA, L);
+    if (cur && L.disp !== cur) { L.disp = cur; save(); }
+    $('dispWrap').hidden = !L.dets.length;
+    $('lDisp').innerHTML = opts.map((o) => `<option${o === cur ? ' selected' : ''}>${esc(o)}</option>`).join('');
+    $('lDisp').disabled = opts.length < 2;
   }
   function renderWarns() {
     const w = X.check(DATA, L);
@@ -216,6 +229,7 @@
     save(); renderBody();
   });
   $('lLim').addEventListener('change', (e) => { L.limit = +e.target.value; save(); renderBody(); });
+  $('lDisp').addEventListener('change', (e) => { L.disp = e.target.value; save(); renderBody(); });
   $('dets').addEventListener('change', (e) => {
     const n = e.target.dataset.det; if (!n) return;
     if (e.target.checked) L.dets.push(n); else L.dets = L.dets.filter((d) => d !== n);

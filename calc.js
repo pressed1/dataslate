@@ -258,9 +258,9 @@ function renderBuffs() {
   const dp = av.dets.filter((d) => S.dets.includes(d.n)).reduce((z, d) => z + d.dp, 0);
   $('dpUsed').textContent = `${dp} of 3 detachment points`;
   $('dets').innerHTML = av.dets.map((d) => {
-    const on = S.dets.includes(d.n); const dis = !on && dp + d.dp > 3;
+    const on = S.dets.includes(d.n); const clash = !on && d.u && av.dets.some((x) => x.u === d.u && S.dets.includes(x.n)); const dis = !on && (dp + d.dp > 3 || clash);
     const has = d.r.length + d.s.length + d.e.length;
-    return `<label class="chip${dis ? ' dim' : ''}"><input type="checkbox" data-det="${esc(d.n)}"${on ? ' checked' : ''}${dis ? ' disabled' : ''}>${esc(d.n)} <span class="mut">${d.dp} DP${has ? '' : ' · no attack buffs'}</span></label>`;
+    return `<label class="chip${dis ? ' dim' : ''}"><input type="checkbox" data-det="${esc(d.n)}"${on ? ' checked' : ''}${dis ? ' disabled' : ''}>${esc(d.n)} <span class="mut">${d.dp} DP${d.u ? ' · ' + esc(d.u) : ''}${clash ? ' (taken)' : ''}${has ? '' : ' · no attack buffs'}</span></label>`;
   }).join('') || '<p class="note">No detachments found for this faction.</p>';
   const chip = (b, on, attr) => `<label class="chip${b.cd ? ' sit' : ''}" title="${esc(describe(b))}"><input type="checkbox" ${attr}${on ? ' checked' : ''}>${esc(b.n)}${b.cd ? ' <span class="mut">situational</span>' : ''}</label>`;
   $('rulesBox').innerHTML = av.rules.map((b) => chip(b, S.army['r:' + b.i] !== false && (S.situ || !b.cd || S.army['r:' + b.i] === true), `data-rule="${esc(b.i)}"`)).join('') || '<p class="note">Pick a detachment to see its rule.</p>';
