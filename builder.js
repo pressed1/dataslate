@@ -171,6 +171,20 @@
     const w = X.check(DATA, L);
     $('warns').innerHTML = w.length ? w.map((x) => `<li class="${x.lvl}">${esc(x.t)}</li>`).join('') : '<li class="ok" style="border-color:var(--ok)">No problems found.</li>';
   }
+  /* weapon profiles this unit carries with its current wargear choices */
+  function weaponTable(u, e) {
+    const counts = X.sizeLines(u, X.entryModels(DATA, L, e)); const idx = [];
+    const add = (i) => { if (!idx.includes(i)) idx.push(i); };
+    u.L.forEach((l, li) => {
+      if (!counts[li]) return;
+      (l.d || []).forEach(add);
+      l.g.forEach((g, gi) => { const ch = X.optChoice(u, e, li, gi); if (ch >= 0) (g.o[ch].w || []).forEach(add); });
+    });
+    const ws = idx.map((i) => u.w[i]).filter(Boolean);
+    if (!ws.length) return '';
+    const rows = ws.map((w) => `<tr><td><b>${esc(w.n)}</b>${w.kw ? `<div class="mut wkw">${esc(w.kw)}</div>` : ''}</td><td>${esc(w.r || '—')}</td><td>${esc(w.A)}</td><td>${w.k ? w.k + '+' : '—'}</td><td>${esc(w.S)}</td><td>${esc(w.AP)}</td><td>${esc(w.D)}</td></tr>`).join('');
+    return `<details class="gear wp"><summary><span>Weapon profiles</span><span class="mut">${ws.length} profile${ws.length > 1 ? 's' : ''}</span></summary><div class="wtw"><table class="wt"><thead><tr><th>Weapon</th><th>Range</th><th>A</th><th>BS/WS</th><th>S</th><th>AP</th><th>D</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
+  }
   function unitCard(e) {
     const u = D(e.n); const pts = X.entryPts(DATA, L, e); const m = X.entryModels(DATA, L, e);
     const leader = L.units.find((x) => x.lead === e.id);
@@ -184,6 +198,7 @@
       return `<label class="f">${esc(g.n)}<select data-k="opt" data-o="${li}|${gi}">${opts}</select></label>`;
     }).join('')}</div></div>`).join('') : '';
     const gearTxt = u ? X.wargear(DATA, L, e) : [];
+    const wpTable = u ? weaponTable(u, e) : '';
     const enh = u ? X.enhFor(DATA, L, u) : [];
     const enhOpts = `<option value="">None</option>` + enh.map((x) => `<option value="${esc(x.n)}"${x.n === e.enh ? ' selected' : ''}>${esc(x.n)} · +${x.pts} pts${x.up ? ' (upgrade)' : ''}</option>`).join('') + (e.enh && !enh.some((x) => x.n === e.enh) ? `<option selected value="${esc(e.enh)}">${esc(e.enh)} (not available)</option>` : '');
     const canLeadAny = ch && ((u.lt && u.lt.length) || (u.ld && u.ld.length));
@@ -202,6 +217,7 @@
         ${enh.length || e.enh ? `<label class="f">${ch && !u.epic ? 'Enhancement' : 'Upgrade'}<select data-k="enh">${enhOpts}</select></label>` : ''}
       </div>
       ${gearRows ? `<details class="gear"><summary><span>Wargear</span><span class="mut">${esc(gearTxt.join(', ') || 'none')}</span></summary>${gearRows}</details>` : ''}
+      ${wpTable}
       <div class="ua">${ch ? `<label class="chk"><input type="checkbox" data-k="warlord"${e.warlord ? ' checked' : ''}>Warlord</label>` : ''}
         <span style="flex:1"></span>
         <button class="btn ghost sm" type="button" data-a="calc">Calculator</button>
