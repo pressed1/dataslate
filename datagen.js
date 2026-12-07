@@ -242,7 +242,7 @@
 
 
   /* ---- leader -> bodyguard links: lt = [[faction, unit name], ...] ---- */
-  const FMT = 4;
+  const FMT = 5;
   const words = (s) => String(s).toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean)
     .map((w) => w.replace(/men$/, 'man').replace(/(?<=..)(es|s)$/, ''));
   function nameMatch(target, name) {
@@ -288,7 +288,7 @@
     return {ph: ph.sort(), who};
   }
 
-  function build(D, C, onProgress, M) {
+  function build(D, C, onProgress, M, MAPS) {
     const units = [], facOut = {};
     const facNames = Object.keys(D.factions);
     const gateFix = get(C.stratagems, 'gateFix', {}) || {};
@@ -446,6 +446,7 @@
     links(units);
     const out = {v: S(get(D, 'version', 'unknown')), fmt: FMT, units, fac: facOut};
     if (M && M.primaries && M.secondaries) out.mis = {v: S(get(M, 'version', '')), disp: M.primaries.dispositions || [], matrix: M.primaries.matrix || {}, cards: M.secondaries.cards || []};
+    if (MAPS && Array.isArray(MAPS.layouts)) out.maps = {v: S(get(MAPS, 'version', '')), key: get(get(MAPS, 'key', {}), 'image', ''), layouts: MAPS.layouts.map((l) => ({a: get(get(l, 'attacker', {}), 'disposition', ''), d: get(get(l, 'defender', {}), 'disposition', ''), l: get(l, 'layout', ''), img: get(l, 'image', '')})).filter((l) => l.img)};
     return out;
   }
 

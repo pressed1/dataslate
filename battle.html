@@ -58,6 +58,10 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
 .recbig{font:700 26px Cinzel,Georgia,serif}.rcard h3{margin:6px 0;font-size:15px}.rec{width:100%;border-collapse:collapse;font-size:14px}.rec td{padding:5px 0;border-bottom:1px solid var(--line)}.rec .rr{text-align:right;font-weight:700;white-space:nowrap}
 .evc{border-top:1px solid var(--line);padding:6px 0}.evc summary{cursor:pointer;min-height:44px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
 .evg{list-style:none;margin:4px 0 8px;padding:0}.evrow{display:flex;justify-content:space-between;gap:10px;width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer;margin-top:6px;text-align:left}
+.modal.full{align-items:stretch}.modal.full .sheet{width:100%;max-width:none;max-height:none;height:100%;border-radius:0;border:0;display:flex;flex-direction:column;padding-top:calc(var(--safe-top,0px) + 14px)}
+.mapwrap{flex:1;min-height:300px;overflow:auto;margin-top:10px;border:1px solid var(--line);border-radius:8px;background:#222;-webkit-overflow-scrolling:touch;text-align:center}
+.mapwrap img{display:block;width:100%;height:auto;margin:0 auto;cursor:zoom-in}.mapwrap img.z{width:220%;max-width:none;cursor:zoom-out}
+.seg.lay{display:flex;margin:0}
 .res{display:inline-block;min-width:22px;text-align:center;font-weight:700;font-size:12px;border-radius:4px;padding:1px 5px;color:#fff}.res.rW{background:#1d7a46}.res.rL{background:#b3261e}.res.rD{background:#6b6265}
 </style>
 </head>
@@ -134,6 +138,8 @@ textarea{height:220px;padding:10px;font:14px/1.45 ui-monospace,Menlo,Consolas,mo
       <label class="f" style="flex:2 1 200px">Deployment<input id="gDeploy" placeholder="e.g. Layout B"></label>
       <label class="f" style="flex:1 1 160px">Goes first<select id="gFirst"><option value="0">Player 1</option><option value="1">Player 2</option></select></label>
       <label class="f" style="flex:1 1 160px">You are<select id="gMe"></select></label>
+      <label class="f" style="flex:1 1 120px">Map layout<select id="gLayout"><option>A</option><option>B</option><option>C</option></select></label>
+      <div class="f" style="flex:1 1 140px;justify-content:flex-end"><button class="btn" id="setupMap" type="button">View map</button></div>
       <label class="f" style="flex:2 1 200px">Event<select id="gEvent"></select></label>
     </div>
   </div>

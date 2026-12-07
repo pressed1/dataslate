@@ -136,6 +136,7 @@ function renderGames() {
   }).join('');
 }
 function renderEventPick() {
+  if ($('gLayout')) $('gLayout').value = G.layout || 'A';
   const evs = Object.values(evAll()).sort((a, b) => (b.created || 0) - (a.created || 0));
   $('gEvent').innerHTML = `<option value="">No event</option>${evs.map((e) => `<option value="${esc(e.id)}"${e.id === G.eventId ? ' selected' : ''}>${esc(e.name)}</option>`).join('')}<option value="__new">+ New event…</option>`;
   $('gMe').innerHTML = G.players.map((p, i) => `<option value="${i}"${i === (G.me || 0) ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
@@ -245,7 +246,7 @@ function renderBattle() {
         <tbody>${scoreRows}<tr><th>Other</th>${[0, 1].map((pi) => `<td colspan="2"><span class="step"><button type="button" data-vpo="${pi}:-1" aria-label="minus">−</button><b>${G.players[pi].vp.o || 0}</b><button type="button" data-vpo="${pi}:1" aria-label="plus">+</button></span> <span class="mut">painted army, bonuses</span></td>`).join('')}</tr>
         <tr class="tot"><th>Total</th><td colspan="2">${vpTotal(p0)}</td><td colspan="2">${vpTotal(p1)}</td></tr></tbody></table></div>
         <div class="row" style="margin-top:10px"><label class="chip"><input type="checkbox" id="cpAuto"${G.cpAuto ? ' checked' : ''}> Both players gain 1 CP each Command phase</label><label class="chip"><input type="checkbox" id="keepAwake"${wakePref() ? ' checked' : ''}> Keep screen on during games</label></div>
-        <div class="row" style="margin-top:6px"><button class="btn sm" id="endNow" type="button">End game now</button><button class="btn sm" id="editSetup" type="button">Edit armies</button></div>
+        <div class="row" style="margin-top:6px"><button class="btn sm" id="endNow" type="button">End game now</button><button class="btn sm" id="editSetup" type="button">Edit armies</button>${DATA.maps ? '<button class="btn sm" type="button" data-map>Deployment map</button>' : ''}</div>
         <p class="note">${G.mission ? 'Mission: ' + esc(G.mission) : ''}${G.deploy ? ' · Deployment: ' + esc(G.deploy) : ''}</p></div>
       <div class="card"><h2>Game log</h2><ol class="log" reversed>${G.log.slice().reverse().slice(0, 80).map((l) => `<li><span class="mut">R${l.r} ${PH_SHORT[l.ph]}</span> ${esc(l.text)}</li>`).join('') || '<li class="mut">Nothing yet.</li>'}</ol></div>
     </div>`;
@@ -415,7 +416,7 @@ function phasePanel() {
   if (G.ended) return '';
   const ap = activeP(); const rem = reminders();
   const block = (pi, label) => { const xs = stratsNow(pi); return `<div class="sblock"><h3>${esc(G.players[pi].name)} <span class="mut">${label} · ${G.players[pi].cp} CP</span></h3>${xs.length ? xs.map((x) => stratRow(x, pi)).join('') : `<p class="note">${G.players[pi].detachment ? 'No detachment stratagems for this phase.' : 'No detachment set for this player.'}</p>`}</div>`; };
-  return `<div class="card phase"><h2>${esc(PHASES[G.phase])} phase <span class="mut">· ${esc(G.players[ap].name)}’s turn</span></h2>
+  return `<div class="card phase"><div class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap"><h2>${esc(PHASES[G.phase])} phase <span class="mut">· ${esc(G.players[ap].name)}’s turn</span></h2>${DATA.maps ? '<button class="btn sm" type="button" data-map>Map</button>' : ''}</div>
     ${rem.length ? `<ul class="rem">${rem.map((r) => `<li>${r}</li>`).join('')}</ul>` : ''}
     <details class="sgroup" open><summary>Stratagems you can use now</summary><div class="grid2 sgrid">${block(ap, 'active player')}${block(1 - ap, 'opponent')}</div>
     ${phaseKeyHTML()}<p class="note">Detachment stratagems only; core stratagems aren’t in the datasheets.</p></details></div>`;
@@ -545,6 +546,42 @@ function recordHTML() {
   return h;
 }
 
+
+/* ---------------- deployment maps ---------------- */
+function mapFor(a, b, l) { return (DATA.maps?.layouts || []).find((x) => x.l === l && ((x.a === a && x.d === b) || (x.a === b && x.d === a))) || null; }
+function openMap() {
+  const M = DATA.maps;
+  if (!M || !M.layouts.length) { toast('Maps aren’t in your datasheets yet. Tap Check for updates on the home screen.'); return; }
+  const disps = DATA.mis?.disp || [...new Set(M.layouts.flatMap((x) => [x.a, x.d]))];
+  let a = G.players[0].disp || '', b = G.players[1].disp || '', l = G.layout || 'A', zoom = false;
+  const sel = (id, v, who) => `<label class="f" style="flex:1 1 140px">${esc(who)}<select id="${id}"><option value="">Disposition…</option>${disps.map((d) => `<option${d === v ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select></label>`;
+  const draw = () => {
+    const m = a && b ? mapFor(a, b, l) : null;
+    $('mapImg').innerHTML = m ? `<img src="${esc(m.img)}" alt="Deployment map: ${esc(a)} vs ${esc(b)}, layout ${esc(l)}" class="${zoom ? 'z' : ''}">` : `<p class="note" style="padding:20px">Pick both players’ dispositions to see the map.</p>`;
+    for (const x of document.querySelectorAll('[data-lay]')) x.setAttribute('aria-pressed', x.dataset.lay === l);
+    const img = $('mapImg').querySelector('img'); if (img) img.onerror = () => { $('mapImg').innerHTML = '<p class="note" style="padding:20px">Couldn’t load this map. Connect to the internet once to view it; after that it works offline.</p>'; };
+  };
+  $('modal').classList.add('full');
+  $('sheet').innerHTML = `<div class="row" style="justify-content:space-between"><h2 style="margin:0">Deployment map</h2><button class="btn" id="mClose" type="button">Close</button></div>
+    <div class="row" style="margin-top:8px">${sel('mA', a, G.players[0].name)}${sel('mB', b, G.players[1].name)}
+      <div class="f" style="flex:1 1 150px">Layout<div class="seg lay" role="group" aria-label="Layout">${['A', 'B', 'C'].map((x) => `<button type="button" data-lay="${x}" aria-pressed="${x === l}">${x}</button>`).join('')}</div></div></div>
+    <div class="mapwrap" id="mapImg"></div>
+    <p class="note">Tap the map to zoom; drag to move around. Map artwork © Games Workshop, from the IRONBUILT dataset.</p>
+    <div class="row"><button class="btn sm" id="mKey" type="button">Map key</button><button class="btn sm" id="mSave" type="button">Save all maps for offline</button><span class="note" id="mMsg" style="margin:0"></span></div>`;
+  $('modal').hidden = false; draw();
+  $('mA').onchange = (e) => { a = e.target.value; if (!G.players[0].disp && a) { G.players[0].disp = a; save(); } draw(); };
+  $('mB').onchange = (e) => { b = e.target.value; if (!G.players[1].disp && b) { G.players[1].disp = b; save(); } draw(); };
+  $('sheet').querySelector('.lay').onclick = (e) => { const x = e.target.closest('[data-lay]'); if (!x) return; l = x.dataset.lay; G.layout = l; save(); draw(); };
+  $('mapImg').onclick = (e) => { if (e.target.tagName === 'IMG') { zoom = !zoom; e.target.classList.toggle('z', zoom); } };
+  $('mKey').onclick = () => { if (M.key) $('mapImg').innerHTML = `<img src="${esc(M.key)}" alt="Map key">`; };
+  $('mSave').onclick = async () => {
+    const urls = [...new Set(M.layouts.map((x) => x.img).concat(M.key ? [M.key] : []))]; let done = 0, bad = 0; $('mSave').disabled = true;
+    for (let i = 0; i < urls.length; i += 4) { await Promise.all(urls.slice(i, i + 4).map((u) => fetch(u).then((r) => { if (!r.ok) bad++; }).catch(() => { bad++; }))); done = Math.min(urls.length, i + 4); $('mMsg').textContent = `Saving ${done} of ${urls.length}…`; }
+    $('mMsg').textContent = bad ? `Saved ${urls.length - bad} of ${urls.length}; ${bad} failed. Try again with a better connection.` : `All ${urls.length} maps saved for offline.`; $('mSave').disabled = false;
+  };
+  $('mClose').onclick = () => { $('modal').hidden = true; };
+}
+
 /* ---------------- tick ---------------- */
 function startTick() { stopTick(); tick = setInterval(() => { if (!G) return; document.querySelectorAll('[data-clock]').forEach((el) => { el.textContent = fmtClock(clockVal(+el.dataset.clock)); }); }, 1000); }
 function stopTick() { if (tick) clearInterval(tick); tick = null; }
@@ -579,6 +616,8 @@ function bind() {
   $('gLimit').addEventListener('input', (e) => { G.limit = +e.target.value || 0; save(); });
   $('gFirst').addEventListener('change', (e) => { G.first = +e.target.value; save(); });
   $('gMe').addEventListener('change', (e) => { G.me = +e.target.value; save(); });
+  $('gLayout').addEventListener('change', (e) => { G.layout = e.target.value; save(); });
+  $('setupMap').onclick = () => openMap();
   $('gEvent').addEventListener('change', (e) => {
     if (e.target.value === '__new') { const ev = newEventPrompt(); G.eventId = ev ? ev.id : (G.eventId || ''); renderEventPick(); }
     else G.eventId = e.target.value;
@@ -647,6 +686,7 @@ function bind() {
     if (b.dataset.vpo) { const [i, d] = b.dataset.vpo.split(':').map(Number); const p = G.players[i]; if ((p.vp.o || 0) + d < 0) return; snap(); p.vp.o = (p.vp.o || 0) + d; save(); renderBattle(); return; }
     if (b.id === 'endNow') { if (b.dataset.armed) endGame(); else { b.dataset.armed = '1'; b.textContent = 'Tap again to end'; } return; }
     if (b.id === 'editSetup') { renderSetup(); return; }
+    if (b.dataset.map !== undefined) { openMap(); return; }
     if (b.dataset.strat !== undefined) { useStrat(+b.dataset.strat, b.dataset.sn, +b.dataset.scp || 0); return; }
     if (b.dataset.pvp) { const [pi, si, ii] = b.dataset.pvp.split(':').map(Number); const pm = primaryFor(pi); const it = pm && pm.score[si] && pm.score[si].items[ii]; if (it) addVP(pi, 'p', vpNum(it.vp), `${pm.mission}, ${it.text}`); return; }
     if (b.dataset.svp !== undefined) { const pi = +b.dataset.svp; const p = G.players[pi]; const st = secState(p); const c = cardBy(b.dataset.card); const tr = c && tierOf(c, st.mode); const it = tr && tr.items[+b.dataset.ii];
@@ -679,6 +719,7 @@ function bind() {
     if (t.dataset.attach !== undefined) { const card = t.closest('[data-u]'); const [pi, id] = card.dataset.u.split(':'); const u = G.players[+pi].units.find((x) => x.id === id); u.attach = t.value; save(); renderBattle(); }
   });
   $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') $('modal').hidden = true; });
+  new MutationObserver(() => { if ($('modal').hidden) $('modal').classList.remove('full'); }).observe($('modal'), {attributes: true, attributeFilter: ['hidden']});
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('modal').hidden = true; });
   window.addEventListener('pagehide', () => { if (G) { localPut(G); flush(); } });
   document.addEventListener('visibilitychange', () => { if (document.hidden && G) { localPut(G); flush(); } });

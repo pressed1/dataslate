@@ -55,13 +55,14 @@
     const D = await fetchJson(base + 'wh40k-11e.json', 'Downloading rules context…', onStatus);
     const C = await fetchJson(base + 'wh40k-11e-context.json', 'Converting…', onStatus);
     let M = null; try { M = await fetchJson(base + 'wh40k-11e-missions.json', 'Converting…', onStatus); } catch (e) { M = null; }
+    let MP = null; try { MP = await fetchJson(base + 'wh40k-11e-maps.json', 'Converting…', onStatus); } catch (e) { MP = null; }
     if (!D || !D.factions || !C || !C.factions) throw new Error('The download wasn’t an 11th-edition dataset.');
     await new Promise((r) => setTimeout(r, 30));
     let out;
-    try { out = window.DataGen.build(D, C, null, M); }
+    try { out = window.DataGen.build(D, C, null, M, MP); }
     catch (e) { throw new Error('The dataset format has changed and this app can’t read it yet. Your current datasheets are untouched.'); }
     if (!valid(out)) throw new Error('The new dataset looks incomplete, so it wasn’t installed. Your current datasheets are untouched.');
-    const changed = !cur || cur.v !== out.v || cur.fmt !== out.fmt || (!!out.mis !== !!cur.mis);
+    const changed = !cur || cur.v !== out.v || cur.fmt !== out.fmt || (!!out.mis !== !!cur.mis) || (!!out.maps !== !!cur.maps);
     if (changed) await save(JSON.stringify(out));
     await setMeta({checked: Date.now(), updated: changed ? Date.now() : (await meta()).updated});
     return {changed, v: out.v, units: out.units.length, prev: cur && cur.v};
