@@ -9,7 +9,7 @@
   const D = (n) => X.ds(DATA, L.fac, n);
   function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, 1800); }
   function save() { if (L) X.put(L); }
-  function show(v) { for (const id of ['vLists', 'vEdit']) $(id).hidden = id !== v; $('addUnit').hidden = v !== 'vEdit'; window.scrollTo(0, 0); }
+  function show(v) { for (const id of ['vLists', 'vEdit']) $(id).hidden = id !== v; $('addUnit').hidden = v !== 'vEdit'; $('listFab').hidden = v !== 'vLists'; fabMenu(false); window.scrollTo(0, 0); }
   const role = (u) => (!u ? 'other' : X.isChar(u) ? 'char' : X.kwHas(u, 'Battleline') ? 'line' : X.kwHas(u, 'Dedicated Transport') ? 'trans' : 'other');
   const ROLES = [['char', 'Characters'], ['line', 'Battleline'], ['trans', 'Dedicated transports'], ['other', 'Other datasheets']];
 
@@ -22,13 +22,17 @@
       return `<div class="li" role="button" tabindex="0" data-open="${esc(l.id)}"><h3>${esc(l.name || 'Untitled list')}</h3><span class="pts">${pts}<small style="font-size:14px;color:var(--mut)">/${l.limit}</small></span>
         <span class="mut">${esc(l.fac || 'No faction')}${l.chapter ? ' · ' + esc(chName(l.chapter)) : ''}${l.dets.length ? ' · ' + esc(l.dets.join(' + ')) : ''} · ${l.units.length} unit${l.units.length === 1 ? '' : 's'}</span>
         ${l.units.length ? `<button class="deploy sm" type="button" data-deploy="${esc(l.id)}">Deploy ›</button>` : ''}</div>`;
-    }).join('') : '<div class="empty">No lists yet. Tap <b>New list</b> to build one.</div>';
+    }).join('') : '<div class="empty">No lists yet. Tap the <b>+</b> button to build a new list or import one you already have.</div>';
   }
   $('lists').addEventListener('click', (e) => {
     const d = e.target.closest('[data-deploy]'); if (d) { deploy(X.get(d.dataset.deploy)); return; }
     const b = e.target.closest('[data-open]'); if (b) { L = X.get(b.dataset.open); if (L) renderEdit(); }
   });
   $('lists').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-open]')) { e.preventDefault(); e.target.click(); } });
+  function fabMenu(open) { $('fabMenu').hidden = $('fabBack').hidden = !open; $('listFab').setAttribute('aria-expanded', open); if (open) $('newList').focus(); }
+  $('listFab').onclick = () => fabMenu($('fabMenu').hidden);
+  $('fabBack').onclick = () => fabMenu(false);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('fabMenu').hidden) { fabMenu(false); $('listFab').focus(); } });
   $('newList').onclick = () => { L = X.blank(facs()[0]); L.name = ''; X.put(L); renderEdit(); };
   $('bk').onclick = () => {
     const blob = new Blob([JSON.stringify({kind: 'dataslate-lists', v: 1, lists: X.all()}, null, 1)], {type: 'application/json'});
@@ -101,7 +105,7 @@
     return {list: l, missed, listed};
   }
   function impMsg(t, ok) { $('impMsg').innerHTML = t ? `<p class="imsg${ok ? ' ok' : ''}">${t}</p>` : ''; }
-  $('impOpen').onclick = () => { $('impCard').hidden = false; impMsg(''); $('impTxt').focus(); $('impCard').scrollIntoView({block: 'start'}); };
+  $('impOpen').onclick = () => { fabMenu(false); $('impCard').hidden = false; impMsg(''); $('impTxt').focus(); $('impCard').scrollIntoView({block: 'start'}); };
   $('impCancel').onclick = () => { $('impCard').hidden = true; $('impTxt').value = ''; };
   $('impPaste').onclick = async () => { try { $('impTxt').value = await navigator.clipboard.readText(); } catch (e) { impMsg('Your browser blocked reading the clipboard. Press and hold in the box and choose Paste.'); } };
   $('impGo').onclick = () => {

@@ -68,7 +68,13 @@ main{max-width:900px;margin:0 auto;padding:18px max(4vw,14px) 30px}
 .fab svg{width:30px;height:30px}
 .fab:active{transform:scale(.94)}
 @media(min-width:900px){.fab{right:calc(12.5vw - 30px)}}
-#vEdit main{padding-bottom:90px}
+#vEdit main,#vLists main{padding-bottom:90px}
+.fab svg{transition:transform .15s}
+.fab[aria-expanded=true] svg{transform:rotate(45deg)}
+.fabback{position:fixed;inset:0;z-index:44;background:rgba(0,0,0,.25)}
+.fabmenu{position:fixed;z-index:46;right:calc(12.5vw - 30px + env(safe-area-inset-right,0px));bottom:calc(148px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.fabmenu button{display:inline-flex;align-items:center;gap:10px;min-height:50px;padding:0 20px 0 16px;border-radius:999px;border:2px solid #f2c75c;background:var(--red);color:var(--bone);font:700 16px Inter,system-ui,sans-serif;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.3);white-space:nowrap}
+.fabmenu svg{width:22px;height:22px;color:#f2c75c}
 /* detachments */
 .dets{display:flex;flex-wrap:wrap;gap:8px}
 .det{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--bg);cursor:pointer;font-size:15px}
@@ -130,7 +136,7 @@ textarea.out{width:100%;min-height:220px;border:1px solid var(--line);border-rad
 <div id="loading" style="padding:20px"></div>
 
 <section id="vLists" hidden>
-  <header class="top"><h1>List Builder</h1><div class="row"><button class="btn" id="impOpen" type="button">Import</button><button class="btn" id="newList" type="button">New list</button></div></header>
+  <header class="top"><h1>List Builder</h1></header>
   <main>
     <div class="card" id="impCard" hidden><h2>Import a list</h2>
       <p class="note" style="margin:0 0 10px">Paste a list exported from the Warhammer app, Warmind, New Recruit or Dataslate. You can edit everything after it comes in.</p>
@@ -178,6 +184,12 @@ textarea.out{width:100%;min-height:220px;border:1px solid var(--line);border-rad
   <div class="pick" id="pick"></div>
 </div></div>
 <button class="fab" id="addUnit" type="button" aria-label="Add a unit" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+<button class="fab" id="listFab" type="button" aria-label="New or import a list" aria-expanded="false" aria-controls="fabMenu" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+<div class="fabback" id="fabBack" hidden></div>
+<div class="fabmenu" id="fabMenu" role="menu" hidden>
+  <button type="button" role="menuitem" id="newList"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 3.5h10a1.5 1.5 0 0 1 1.5 1.5v15a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 20V5A1.5 1.5 0 0 1 7 3.5Z"/><path d="M12 9v6M9 12h6"/></svg>New list</button>
+  <button type="button" role="menuitem" id="impOpen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 4H6.5A1.5 1.5 0 0 0 5 5.5v14A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-14A1.5 1.5 0 0 0 17.5 4H16"/><rect x="8" y="2.5" width="8" height="3.5" rx="1"/><path d="M12 10v7M9 14l3 3 3-3"/></svg>Import a list</button>
+</div>
 <div class="toast" id="toast" hidden></div>
 
 <nav class="appnav" aria-label="App sections">
