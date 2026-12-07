@@ -99,7 +99,6 @@ function applyList(p, list) {
   const ids = {};
   p.units = list.units.map((e) => { const u = makeUnit({name: e.n, fac: list.fac, pts: X.entryPts(DATA, list, e), models: X.entryModels(DATA, list, e), enh: e.enh, warlord: e.warlord, gear: X.wargear(DATA, list, e)}); ids[e.id] = u.id; return u; });
   list.units.forEach((e, i) => { if (e.lead && ids[e.lead]) p.units[i].attach = ids[e.lead]; });
-  if (list.name && /^Player \d$/.test(p.name)) p.name = list.name;
   return p.units.length;
 }
 const activeP = () => (G.half === 0 ? G.first : 1 - G.first);

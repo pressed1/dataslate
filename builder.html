@@ -61,6 +61,9 @@ main{max-width:900px;margin:0 auto;padding:18px max(4vw,14px) 30px}
 .tally .chip{font-size:13px;color:#e7cfb6}
 .tally .chip b{color:var(--bone)}
 .tally .back{color:#f2c75c;text-decoration:none;font-weight:700;min-height:40px;display:inline-flex;align-items:center;background:none;border:0;cursor:pointer;padding:0}
+.deploy{margin-left:auto;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 16px;border-radius:999px;border:2px solid #f2c75c;background:#f2c75c;color:#3a0a0f;font:700 15px Inter,system-ui,sans-serif;letter-spacing:.02em;cursor:pointer;white-space:nowrap}
+.deploy:disabled{opacity:.5;cursor:default}
+.deploy.sm{margin:6px 0 0;grid-column:1/-1;justify-self:start;min-height:38px;font-size:14px;background:var(--red);border-color:var(--red);color:var(--bone)}
 /* detachments */
 .dets{display:flex;flex-wrap:wrap;gap:8px}
 .det{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--bg);cursor:pointer;font-size:15px}
@@ -156,7 +159,7 @@ textarea.out{width:100%;min-height:220px;border:1px solid var(--line);border-rad
     <div class="row" style="justify-content:space-between;margin-top:20px"><h2 class="cz" style="margin:0;font-size:24px">Units</h2><button class="btn pri" id="addUnit" type="button">Add unit</button></div>
     <div id="units"></div>
     <div class="card"><h2>Use this list</h2>
-      <div class="row"><button class="btn pri" id="play" type="button">Start a game with it</button><button class="btn" id="copy" type="button">Copy as text</button><button class="btn ghost" id="dup" type="button">Duplicate</button><button class="btn ghost" id="del" type="button">Delete</button></div>
+      <div class="row"><button class="btn pri" id="play" type="button">Deploy: start a game with it</button><button class="btn" id="copy" type="button">Copy as text</button><button class="btn ghost" id="dup" type="button">Duplicate</button><button class="btn ghost" id="del" type="button">Delete</button></div>
       <p class="note">The text copies in the Warhammer app style, so you can paste it to an opponent or an event.</p>
       <textarea class="out" id="outTxt" readonly hidden aria-label="List as text"></textarea>
     </div>

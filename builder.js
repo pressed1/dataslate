@@ -19,11 +19,16 @@
     const ls = X.all();
     $('lists').innerHTML = ls.length ? ls.map((l) => {
       const pts = X.total(DATA, l);
-      return `<button class="li" type="button" data-open="${esc(l.id)}"><h3>${esc(l.name || 'Untitled list')}</h3><span class="pts">${pts}<small style="font-size:14px;color:var(--mut)">/${l.limit}</small></span>
-        <span class="mut">${esc(l.fac || 'No faction')}${l.chapter ? ' · ' + esc(chName(l.chapter)) : ''}${l.dets.length ? ' · ' + esc(l.dets.join(' + ')) : ''} · ${l.units.length} unit${l.units.length === 1 ? '' : 's'}</span></button>`;
+      return `<div class="li" role="button" tabindex="0" data-open="${esc(l.id)}"><h3>${esc(l.name || 'Untitled list')}</h3><span class="pts">${pts}<small style="font-size:14px;color:var(--mut)">/${l.limit}</small></span>
+        <span class="mut">${esc(l.fac || 'No faction')}${l.chapter ? ' · ' + esc(chName(l.chapter)) : ''}${l.dets.length ? ' · ' + esc(l.dets.join(' + ')) : ''} · ${l.units.length} unit${l.units.length === 1 ? '' : 's'}</span>
+        ${l.units.length ? `<button class="deploy sm" type="button" data-deploy="${esc(l.id)}">Deploy ›</button>` : ''}</div>`;
     }).join('') : '<div class="empty">No lists yet. Tap <b>New list</b> to build one.</div>';
   }
-  $('lists').addEventListener('click', (e) => { const b = e.target.closest('[data-open]'); if (b) { L = X.get(b.dataset.open); if (L) renderEdit(); } });
+  $('lists').addEventListener('click', (e) => {
+    const d = e.target.closest('[data-deploy]'); if (d) { deploy(X.get(d.dataset.deploy)); return; }
+    const b = e.target.closest('[data-open]'); if (b) { L = X.get(b.dataset.open); if (L) renderEdit(); }
+  });
+  $('lists').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-open]')) { e.preventDefault(); e.target.click(); } });
   $('newList').onclick = () => { L = X.blank(facs()[0]); L.name = ''; X.put(L); renderEdit(); };
   $('bk').onclick = () => {
     const blob = new Blob([JSON.stringify({kind: 'dataslate-lists', v: 1, lists: X.all()}, null, 1)], {type: 'application/json'});
@@ -131,8 +136,10 @@
       <span class="big${over ? ' over' : ''}">${pts}<small>/${L.limit}</small></span>
       <span class="meter" aria-hidden="true"><i class="${over ? 'over' : ''}" style="width:${Math.min(100, pts / L.limit * 100).toFixed(1)}%"></i></span>
       <span class="chip"><b>${dp}</b>/3 DP</span><span class="chip"><b>${L.units.length}</b> units</span>
-      <span class="chip">${bad ? `<b style="color:#ffb4a8">${bad}</b> to fix` : 'Legal so far'}</span>`;
+      <span class="chip">${bad ? `<b style="color:#ffb4a8">${bad}</b> to fix` : 'Legal so far'}</span>
+      <button class="deploy" id="deployTop" type="button"${L.units.length ? '' : ' disabled'}>Deploy <span aria-hidden="true">›</span></button>`;
     $('back').onclick = () => { save(); renderLists(); };
+    $('deployTop').onclick = () => deploy(L);
   }
   function renderDets() {
     const ds = X.detsFor(DATA, L), dp = X.dpUsed(DATA, L);
@@ -268,7 +275,8 @@
     const t = X.toText(DATA, L); const o = $('outTxt'); o.value = t; o.hidden = false;
     try { await navigator.clipboard.writeText(t); toast('List copied'); } catch (e) { o.select(); toast('Select the text below to copy it'); }
   };
-  $('play').onclick = () => { save(); try { localStorage.setItem('dataslate-newgame', L.id); } catch (e) {} location.href = 'battle.html'; };
+  function deploy(list) { if (!list || !list.units.length) { toast('Add some units first'); return; } X.put(list); try { localStorage.setItem('dataslate-newgame', list.id); } catch (e) {} location.href = 'battle.html'; }
+  $('play').onclick = () => deploy(L);
   $('dup').onclick = () => { const c = JSON.parse(JSON.stringify(L)); c.id = X.blank().id; c.name = (L.name || 'Untitled list') + ' (copy)'; c.created = Date.now(); L = X.put(c); renderEdit(); toast('Duplicated'); };
   $('del').onclick = () => { if (!confirm(`Delete “${L.name || 'Untitled list'}”? This can’t be undone.`)) return; X.remove(L.id); L = null; renderLists(); };
 
