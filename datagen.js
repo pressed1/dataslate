@@ -242,7 +242,7 @@
 
 
   /* ---- leader -> bodyguard links: lt = [[faction, unit name], ...] ---- */
-  const FMT = 3;
+  const FMT = 4;
   const words = (s) => String(s).toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean)
     .map((w) => w.replace(/men$/, 'man').replace(/(?<=..)(es|s)$/, ''));
   function nameMatch(target, name) {
@@ -273,7 +273,22 @@
     return units;
   }
 
-  function build(D, C, onProgress) {
+
+  /* "Your Shooting phase or your opponent's Fight phase" -> {ph:[2,4], who:['y','o']} */
+  const PH = [['command', 0], ['movement', 1], ['shooting', 2], ['charge', 3], ['fight', 4]];
+  function stratTiming(when) {
+    const t = when.toLowerCase(); const ph = [], who = [];
+    if (/\bany phase\b|\beach phase\b|\bany of your\b/.test(t)) return {ph: [0, 1, 2, 3, 4], who: /opponent/.test(t) && !/your/.test(t.replace(/your opponent/g, '')) ? ['o'] : /opponent|either/.test(t) ? ['y', 'o'] : ['y']};
+    for (const [nm, i] of PH) {
+      const re = new RegExp('(your opponent\'s|opponent\'s|either player\'s|your|the)\\s+' + nm + ' phase', 'g'); let m;
+      while ((m = re.exec(t))) { if (!ph.includes(i)) ph.push(i); const w = /opponent/.test(m[1]) ? 'o' : /either|the/.test(m[1]) ? 'b' : 'y'; if (!who.includes(w)) who.push(w); }
+      if (!ph.includes(i) && new RegExp('\\b' + nm + ' phase').test(t)) { ph.push(i); if (!who.includes('b')) who.push('b'); }
+    }
+    if (!ph.length) { if (/end of (your|the|either|your opponent's) turn|end of (a|the) phase/.test(t)) return {ph: [4], who: [/opponent/.test(t) ? 'o' : /either|the/.test(t) ? 'b' : 'y'], end: 1}; return {ph: [], who: ['b']}; }
+    return {ph: ph.sort(), who};
+  }
+
+  function build(D, C, onProgress, M) {
     const units = [], facOut = {};
     const facNames = Object.keys(D.factions);
     const gateFix = get(C.stratagems, 'gateFix', {}) || {};
@@ -401,6 +416,12 @@
           if (m) r.only = m[1].split(/\s+/).filter(Boolean).map((w) => w.toLowerCase());
           d.e.push(r);
         }
+        // every stratagem with when it can be used (for the battle tracker)
+        d.sx = (get(dd, 'stratagems', []) || []).map((x) => {
+          const when = STRIP(caps(S(get(x, 'when', '')))).replace(/\u00a0/g, ' ').trim();
+          return {n: get(x, 'name', '?'), cp: +get(x, 'cp', 1) || 0, ty: S(or(get(x, 'type', ''), '')).replace(/\s*Stratagem$/i, '').replace(/^None$/, ''),
+            w: when, tg: STRIP(caps(S(get(x, 'target', '')))).trim(), e: STRIP(caps(S(get(x, 'effect', '')))).trim(), ...stratTiming(when)};
+        });
         // every enhancement and upgrade, with who may take it (for the list builder)
         d.en = f.data.enhancements.filter((e) => get(e, 'detachment') === dn).map((e) => {
           const txt = STRIP(caps(get(e, 'desc', ''))).replace(/\u00a0/g, ' ');
@@ -423,7 +444,9 @@
       facOut[fac] = {army, dets};
     });
     links(units);
-    return {v: S(get(D, 'version', 'unknown')), fmt: FMT, units, fac: facOut};
+    const out = {v: S(get(D, 'version', 'unknown')), fmt: FMT, units, fac: facOut};
+    if (M && M.primaries && M.secondaries) out.mis = {v: S(get(M, 'version', '')), disp: M.primaries.dispositions || [], matrix: M.primaries.matrix || {}, cards: M.secondaries.cards || []};
+    return out;
   }
 
   root.DataGen = {build, links, FMT, nameMatch};

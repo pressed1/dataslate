@@ -32,6 +32,30 @@ h1,h2,h3,.cz{font-family:Cinzel,Georgia,serif;letter-spacing:-.01em}
 button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
 input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* phase panel, stratagems, missions, best attacker, datasheet, record */
+.phase{margin-bottom:14px;border-color:var(--gold)}
+.phase h2 .mut{font-family:Inter,system-ui,sans-serif;font-size:14px;font-weight:500}
+.rem{margin:0 0 10px;padding-left:20px}.rem li{margin:4px 0}
+.sgroup>summary{cursor:pointer;font-weight:700;min-height:40px;display:flex;align-items:center}
+.sgrid{margin-top:6px}.sblock h3{margin:4px 0 6px;font-size:16px}.sblock h3 .mut{font-weight:500;font-size:13px}
+.strat{border:1px solid var(--line);border-radius:8px;background:var(--bg);margin:6px 0}
+.strat summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;cursor:pointer;list-style:none}
+.strat summary::-webkit-details-marker{display:none}
+.strat .sn{flex:1;font-weight:600}.cpb{font:700 13px Inter,sans-serif;background:var(--red);color:var(--bone);border-radius:999px;padding:2px 9px;white-space:nowrap}
+.strat.used{opacity:.6}.sd{padding:0 12px 12px;font-size:14px}.sd p{margin:6px 0}
+.mcol h3{margin:0 0 8px;font-size:18px}.mh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.mh select{height:36px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.msc{margin-top:8px}.vpbtn{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;padding:8px 10px;margin-top:6px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer;font-size:14px}
+.vpbtn b{font:700 18px Cinzel,Georgia,serif;color:var(--red2);min-width:34px}
+.scard{border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:8px;padding:10px;margin-top:8px;background:var(--bg)}
+.bres{margin-top:10px}.best{list-style:none;margin:0;padding:0}.bestrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;width:100%;text-align:left;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer;margin-top:6px}
+.bestrow .bn{font-weight:600}.bestrow .bk b{font:700 20px Cinzel,Georgia,serif}.bestrow .mut{grid-column:1/-1;font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:12px 0}.sv{border:1px solid var(--line);border-radius:8px;text-align:center;padding:6px 2px;background:var(--panel)}.sv span{display:block;font-size:12px;color:var(--mut)}.sv b{font:700 20px Cinzel,Georgia,serif}
+.wt{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}.wt th,.wt td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:center;vertical-align:top}.wt th:first-child,.wt td:first-child{text-align:left}
+.recbig{font:700 26px Cinzel,Georgia,serif}.rcard h3{margin:6px 0;font-size:15px}.rec{width:100%;border-collapse:collapse;font-size:14px}.rec td{padding:5px 0;border-bottom:1px solid var(--line)}.rec .rr{text-align:right;font-weight:700;white-space:nowrap}
+.evc{border-top:1px solid var(--line);padding:6px 0}.evc summary{cursor:pointer;min-height:44px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+.evg{list-style:none;margin:4px 0 8px;padding:0}.evrow{display:flex;justify-content:space-between;gap:10px;width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);cursor:pointer;margin-top:6px;text-align:left}
+.res{display:inline-block;min-width:22px;text-align:center;font-weight:700;font-size:12px;border-radius:4px;padding:1px 5px;color:#fff}.res.rW{background:#1d7a46}.res.rL{background:#b3261e}.res.rD{background:#6b6265}
 </style>
 </head>
 <body>
@@ -78,6 +102,8 @@ textarea{height:220px;padding:10px;font:14px/1.45 ui-monospace,Menlo,Consolas,mo
 <section class="page" id="vGames" hidden>
   <div class="row" style="justify-content:space-between"><h2 class="cz" style="margin:0;font-size:28px">Your games</h2><button class="btn pri" id="newGame" type="button">New game</button></div>
   <p class="note" id="storeNote"></p>
+  <div id="recordBox"></div>
+  <h2 class="cz" style="margin:20px 0 10px;font-size:22px">All games</h2>
   <div class="games" id="gameList"></div>
   <div class="card" style="margin-top:22px" id="housekeeping"><h2>Backups and data</h2>
     <p class="note" style="margin:0 0 10px">Games are saved on this device. Back them up before clearing your browser or switching phones.</p>
@@ -104,6 +130,8 @@ textarea{height:220px;padding:10px;font:14px/1.45 ui-monospace,Menlo,Consolas,mo
       <label class="f" style="flex:2 1 200px">Primary mission<input id="gMission" placeholder="e.g. Take and Hold"></label>
       <label class="f" style="flex:2 1 200px">Deployment<input id="gDeploy" placeholder="e.g. Layout B"></label>
       <label class="f" style="flex:1 1 160px">Goes first<select id="gFirst"><option value="0">Player 1</option><option value="1">Player 2</option></select></label>
+      <label class="f" style="flex:1 1 160px">You are<select id="gMe"></select></label>
+      <label class="f" style="flex:2 1 200px">Event<select id="gEvent"></select></label>
     </div>
   </div>
   <div class="grid2" id="setupPlayers"></div>

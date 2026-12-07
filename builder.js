@@ -297,11 +297,83 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('confirm').hidden) closeConfirm(); });
   $('del').onclick = () => askDelete(L, () => { X.remove(L.id); L = null; renderLists(); toast('List deleted'); });
 
+
+  /* ---------- share: QR, link, picture ---------- */
+  let shareUrl = '';
+  async function openShare() {
+    save(); $('shImg').style.display = 'none';
+    const packed = await X.pack(L); shareUrl = X.shareLink(packed);
+    try { $('qrBox').innerHTML = window.QR.svg(shareUrl, shareUrl.length > 1200 ? 'L' : 'M', 280); }
+    catch (e) { $('qrBox').innerHTML = '<p class="note">This list is too big for a QR code. Use Share link or Share picture instead.</p>'; }
+    $('shareModal').hidden = false;
+  }
+  function listPicture() {
+    const W = 1080, pad = 64, c = document.createElement('canvas'), g = c.getContext('2d');
+    const serif = '"Cinzel", Georgia, serif', sans = 'Inter, system-ui, sans-serif';
+    const groups = [['Characters', (u) => u && X.isChar(u)], ['Battleline', (u) => u && !X.isChar(u) && X.kwHas(u, 'Battleline')], ['Dedicated transports', (u) => u && !X.isChar(u) && X.kwHas(u, 'Dedicated Transport')], ['Other datasheets', () => true]];
+    const rows = []; const done = new Set();
+    for (const [h, f] of groups) {
+      const es = L.units.filter((e) => !done.has(e.id) && f(D(e.n))); if (!es.length) continue;
+      rows.push({h});
+      for (const e of es) {
+        done.add(e.id); const m = X.entryModels(DATA, L, e); const subs = [];
+        if (e.warlord) subs.push('Warlord'); if (m > 1) subs.push(m + ' models'); if (e.enh) subs.push(e.enh);
+        if (e.lead) { const t = L.units.find((x) => x.id === e.lead); if (t) subs.push('Leading ' + t.n); }
+        const gear = X.wargear(DATA, L, e).join(', '); rows.push({n: e.n, p: X.entryPts(DATA, L, e), s: subs.join(' · '), g: gear});
+      }
+    }
+    const wrap = (text, font, max) => { g.font = font; const words = String(text).split(' '); const out = []; let line = '';
+      for (const w of words) { const t = line ? line + ' ' + w : w; if (g.measureText(t).width > max && line) { out.push(line); line = w; } else line = t; } if (line) out.push(line); return out; };
+    // measure
+    let H = 300; const f1 = `600 34px ${sans}`, f2 = `400 26px ${sans}`;
+    for (const r of rows) { if (r.h) H += 78; else { H += 52; if (r.s) H += wrap(r.s, f2, W - pad * 2 - 140).length * 34; if (r.g) H += wrap(r.g, f2, W - pad * 2 - 140).length * 34; H += 12; } }
+    H += 170; c.width = W; c.height = H;
+    g.fillStyle = '#faf7f5'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#7a1018'; g.fillRect(0, 0, W, 250); g.fillStyle = '#c99a2e'; g.fillRect(0, 250, W, 8);
+    g.fillStyle = '#f2c75c'; g.font = `700 24px ${sans}`; g.fillText((L.fac + (L.chapter ? ' · ' + L.chapter.replace(/([a-z])([A-Z])/g, '$1 $2') : '') + ' · ' + X.SIZE(L.limit)).toUpperCase(), pad, 78, W - pad * 2);
+    g.textAlign = 'right'; g.font = `700 72px ${serif}`; const tot = String(X.total(DATA, L)); g.font = `400 32px ${sans}`; const limW = g.measureText('/' + L.limit).width;
+    g.fillStyle = '#e7cfb6'; g.fillText('/' + L.limit, W - pad, 156); g.fillStyle = '#f5ecdc'; g.font = `700 72px ${serif}`; g.fillText(tot, W - pad - limW - 4, 156); const totW = g.measureText(tot).width + limW + 4; g.textAlign = 'left';
+    g.fillStyle = '#f5ecdc'; g.font = `700 64px ${serif}`; g.fillText(L.name || 'Untitled list', pad, 156, W - pad * 2 - totW - 30);
+    g.font = `400 28px ${sans}`; g.fillStyle = '#e7cfb6'; g.fillText(L.dets.join(' + ') || 'No detachment', pad, 212, W - pad * 2);
+    let y = 300;
+    for (const r of rows) {
+      if (r.h) { y += 40; g.fillStyle = '#9d1822'; g.font = `700 24px ${sans}`; g.fillText(r.h.toUpperCase(), pad, y); g.fillStyle = '#e3dcd8'; g.fillRect(pad, y + 14, W - pad * 2, 2); y += 38; continue; }
+      y += 40; g.fillStyle = '#1d1a1b'; g.font = f1; g.fillText(r.n, pad, y, W - pad * 2 - 160);
+      g.textAlign = 'right'; g.font = `700 36px ${serif}`; g.fillText(String(r.p), W - pad, y); g.textAlign = 'left';
+      g.fillStyle = '#6b6265';
+      for (const t of [r.s, r.g]) if (t) for (const ln of wrap(t, f2, W - pad * 2 - 140)) { y += 34; g.font = f2; g.fillText(ln, pad, y); }
+      y += 12;
+    }
+    y = H - 110; g.fillStyle = '#e3dcd8'; g.fillRect(pad, y, W - pad * 2, 2);
+    g.fillStyle = '#6b6265'; g.font = `400 24px ${sans}`; g.fillText(`${L.units.length} units · ${X.dpUsed(DATA, L)}/3 DP · Made with Dataslate (P1)`, pad, y + 56);
+    return new Promise((res) => c.toBlob(res, 'image/png'));
+  }
+  $('shareBtn').onclick = () => openShare();
+  $('shClose').onclick = () => { $('shareModal').hidden = true; };
+  $('shareModal').addEventListener('click', (e) => { if (e.target.id === 'shareModal') $('shareModal').hidden = true; });
+  $('shCopy').onclick = async () => { try { await navigator.clipboard.writeText(shareUrl); toast('Link copied'); } catch (e) { toast('Couldn’t copy the link'); } };
+  $('shLink').onclick = async () => { if (navigator.share) { try { await navigator.share({title: L.name || 'Army list', url: shareUrl}); } catch (e) {} } else $('shCopy').click(); };
+  $('shPic').onclick = async () => {
+    const blob = await listPicture(); if (!blob) { toast('Couldn’t draw the picture'); return; }
+    const name = (L.name || 'army-list').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-') + '.png';
+    const file = new File([blob], name, {type: 'image/png'});
+    const url = URL.createObjectURL(blob); $('shImg').src = url; $('shImg').style.display = 'block';
+    if (navigator.canShare && navigator.canShare({files: [file]})) { try { await navigator.share({files: [file], title: L.name || 'Army list'}); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove(); toast('Picture saved');
+  };
+  async function openSharedFromLink() {
+    const m = location.hash.match(/^#share=([01][A-Za-z0-9_-]+)$/); if (!m) return false;
+    history.replaceState(null, '', location.pathname);
+    try { const l = await X.unpack(m[1]); L = X.put(l); renderEdit(); $('impNote').innerHTML = `Shared list added to your lists: ${esc(L.name || 'Untitled list')}, ${X.total(DATA, L)} pts.`; $('impNote').hidden = false; return true; }
+    catch (e) { toast(e.message || 'Couldn’t open that shared list'); return false; }
+  }
+
   /* ---------- boot ---------- */
   (async () => {
     try { DATA = await window.DataStore.ensure($('loading')); }
     catch (e) { $('loading').textContent = 'Couldn’t open this device’s storage. Check the browser isn’t in private mode, then reopen the app.'; return; }
     $('loading').hidden = true;
+    if (await openSharedFromLink()) return;
     const id = new URLSearchParams(location.search).get('list');
     L = id ? X.get(id) : null;
     if (L) renderEdit(); else renderLists();

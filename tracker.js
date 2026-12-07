@@ -95,7 +95,7 @@ function makeUnit(u) {
 }
 function applyList(p, list) {
   const X = window.Lists; if (!X || !list) return 0;
-  p.faction = list.fac; p.detachment = list.dets.join(' + '); p.listText = X.toText(DATA, list);
+  p.faction = list.fac; p.detachment = list.dets.join(' + '); p.listText = X.toText(DATA, list); p.listName = list.name || '';
   const ids = {};
   p.units = list.units.map((e) => { const u = makeUnit({name: e.n, fac: list.fac, pts: X.entryPts(DATA, list, e), models: X.entryModels(DATA, list, e), enh: e.enh, warlord: e.warlord, gear: X.wargear(DATA, list, e)}); ids[e.id] = u.id; return u; });
   list.units.forEach((e, i) => { if (e.lead && ids[e.lead]) p.units[i].attach = ids[e.lead]; });
@@ -123,18 +123,30 @@ const fmtClock = (ms) => { const s = Math.floor(ms / 1000); const h = Math.floor
 /* ---------------- views ---------------- */
 function show(view) { for (const v of ['vGames', 'vSetup', 'vBattle', 'vEnd']) $(v).hidden = v !== view; window.scrollTo(0, 0); }
 function renderGames() {
-  show('vGames'); stopTick();
+  show('vGames'); stopTick(); wake(false);
+  $('recordBox').innerHTML = recordHTML();
   const list = Object.values(games).sort((a, b) => (b.updated || 0) - (a.updated || 0));
   if (!list.length) { $('gameList').innerHTML = '<div class="empty">No games yet. Start one with New game, then paste both army lists.</div>'; return; }
   $('gameList').innerHTML = list.map((g) => {
     const [a, b] = g.players; const st = g.ended ? 'Finished' : g.started ? `Round ${g.round}, ${PHASES[g.phase]}` : 'Setting up';
-    return `<div class="card gcard"><div class="mut">${esc(g.name || 'Game')} · ${new Date(g.created).toLocaleDateString()} · ${esc(st)}</div>
+    const ev = g.eventId ? evAll()[g.eventId] : null; const rs = resultOf(g);
+    return `<div class="card gcard"><div class="mut">${esc(g.name || 'Game')}${ev ? ' · ' + esc(ev.name) : ''} · ${new Date(g.created).toLocaleDateString()} · ${esc(st)}${rs ? ` <span class="res r${rs}">${rs}</span>` : ''}</div>
       <div class="gscore"><span>${esc(a.name)}</span><b>${vpTotal(a)}</b></div><div class="gscore"><span>${esc(b.name)}</span><b>${vpTotal(b)}</b></div>
       <div class="row"><button class="btn pri sm" data-open="${esc(g.id)}" type="button">${g.ended ? 'View' : 'Continue'}</button><button class="btn ghost sm" data-del="${esc(g.id)}" type="button">Delete</button></div></div>`;
   }).join('');
 }
+function renderEventPick() {
+  const evs = Object.values(evAll()).sort((a, b) => (b.created || 0) - (a.created || 0));
+  $('gEvent').innerHTML = `<option value="">No event</option>${evs.map((e) => `<option value="${esc(e.id)}"${e.id === G.eventId ? ' selected' : ''}>${esc(e.name)}</option>`).join('')}<option value="__new">+ New event…</option>`;
+  $('gMe').innerHTML = G.players.map((p, i) => `<option value="${i}"${i === (G.me || 0) ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
+}
+function newEventPrompt() {
+  const name = (prompt('Event name (e.g. Local GT)') || '').trim(); if (!name) return null;
+  const ev = {id: 'e' + uidGen(), name, date: new Date().toLocaleDateString(), created: Date.now()}; evPut(ev); return ev;
+}
 function renderSetup() {
-  show('vSetup'); stopTick();
+  show('vSetup'); stopTick(); wake(false);
+  renderEventPick();
   $('gName').value = G.name; $('gLimit').value = G.limit; $('gMission').value = G.mission; $('gDeploy').value = G.deploy; $('gFirst').value = String(G.first);
   $('gFirst').innerHTML = G.players.map((p, i) => `<option value="${i}"${i === G.first ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
   const savedLists = window.Lists ? window.Lists.all() : [];
@@ -151,6 +163,8 @@ function renderSetup() {
       <div class="row"><label class="f" style="flex:1 1 160px">Name<input data-pname="${i}" value="${esc(p.name)}"></label>
       <label class="f" style="flex:1 1 180px">Faction<select data-pfac="${i}"><option value="">Pick or import…</option>${facs.map((f) => `<option${f === p.faction ? ' selected' : ''}>${esc(f)}</option>`).join('')}</select></label></div>
       <label class="f" style="margin-top:10px">Detachment<input data-pdet="${i}" value="${esc(p.detachment)}" placeholder="Filled in from the list"></label>
+      ${DATA.mis ? `<div class="row" style="margin-top:10px"><label class="f" style="flex:1 1 160px">Primary disposition<select data-pdisp="${i}"><option value="">Pick…</option>${DATA.mis.disp.map((d) => `<option${d === p.disp ? ' selected' : ''}>${esc(d)}</option>`).join('')}</select></label>
+        <label class="f" style="flex:1 1 140px">Secondaries<select data-psm="${i}"><option value="tactical"${secState(p).mode === 'tactical' ? ' selected' : ''}>Tactical</option><option value="fixed"${secState(p).mode === 'fixed' ? ' selected' : ''}>Fixed</option></select></label></div>` : ''}
       <label class="f" style="margin-top:10px">Army list<textarea data-plist="${i}" placeholder="Paste the text export from the Warhammer app, New Recruit or another list builder">${esc(p.listText)}</textarea></label>
       ${savedLists.length ? `<label class="f" style="margin-top:10px">Use a saved list<select data-saved="${i}"><option value="">Pick one of your lists…</option>${savedLists.map((l) => `<option value="${esc(l.id)}">${esc(l.name || 'Untitled list')} · ${esc(l.fac)}</option>`).join('')}</select></label>` : ''}
       <div class="row" style="margin-top:8px"><button class="btn pri sm" data-import="${i}" type="button">Import list</button>${sample ? `<button class="btn sm" data-claude="${i}" type="button">Read it with Claude</button>` : ''}
@@ -202,6 +216,8 @@ function unitCard(u, pi) {
         <button class="btn sm${u.shock ? ' pri' : ''}" data-tog="shock" type="button" aria-pressed="${u.shock}">Shocked</button>
         <button class="btn sm${u.dead ? ' pri' : ''}" data-tog="dead" type="button" aria-pressed="${u.dead}">${u.dead ? 'Destroyed' : 'Destroy'}</button>
         <button class="btn sm" data-calc type="button">Damage check</button>
+        <button class="btn sm" data-best type="button">Best attacker</button>
+        <button class="btn sm" data-sheet type="button">Datasheet</button>
       </div></div>
     <details class="ud"><summary>Weapons, notes and attach</summary>
       ${d ? `<div class="wtab">${d.w.map((w) => `<div><b>${esc(w.n)}</b> <span class="mut">${w.m ? 'Melee' : esc(w.r)} · A${esc(w.A)} ${w.k ? w.k + '+' : '—'} S${esc(w.S)} AP${esc(w.AP)} D${esc(w.D)}${w.kw ? ' · ' + esc(w.kw) : ''}</span></div>`).join('')}</div>` : '<p class="note">Not matched to a datasheet.</p>'}
@@ -210,7 +226,7 @@ function unitCard(u, pi) {
     </details></div>`;
 }
 function renderBattle() {
-  show('vBattle'); renderBoard(); startTick();
+  show('vBattle'); renderBoard(); startTick(); wake(!G.ended);
   const p0 = G.players[0], p1 = G.players[1];
   const army = (pi) => {
     const p = G.players[pi]; const units = p.units; const lost = units.filter((u) => u.dead).reduce((z, u) => z + u.pts, 0);
@@ -220,14 +236,15 @@ function renderBattle() {
   const scoreRows = [0, 1, 2, 3, 4].map((r) => `<tr${r + 1 === G.round && !G.ended ? ' class="now"' : ''}><th>R${r + 1}</th>${[0, 1].map((pi) => ['p', 's'].map((k) => `<td><span class="step"><button type="button" data-vp="${pi}:${k}:${r}:-1" aria-label="minus">−</button><b>${G.players[pi].vp[k][r]}</b><button type="button" data-vp="${pi}:${k}:${r}:1" aria-label="plus">+</button></span></td>`).join('')).join('')}</tr>`).join('');
   const shockList = G.players[activeP()].units.filter(belowHalf).map((u) => u.name);
   $('battleBody').innerHTML = `
-    ${G.phase === 0 && !G.ended && shockList.length ? `<div class="alert">Battle-shock tests for ${esc(G.players[activeP()].name)}: ${esc(shockList.join(', '))}</div>` : ''}
+    ${phasePanel()}
     <div class="seg" role="tablist"><button type="button" data-tab="0" aria-pressed="${armyTab === 0}">${esc(p0.name)}</button><button type="button" data-tab="1" aria-pressed="${armyTab === 1}">${esc(p1.name)}</button></div>
     <div class="armies">${army(0)}${army(1)}</div>
+    ${missionsCard() ? `<div style="margin-top:16px">${missionsCard()}</div>` : ''}
     <div class="grid2" style="margin-top:16px">
       <div class="card"><h2>Victory points</h2><div class="scroll"><table class="score"><thead><tr><th></th><th colspan="2">${esc(p0.name)}</th><th colspan="2">${esc(p1.name)}</th></tr><tr><th></th><th>Primary</th><th>Secondary</th><th>Primary</th><th>Secondary</th></tr></thead>
         <tbody>${scoreRows}<tr><th>Other</th>${[0, 1].map((pi) => `<td colspan="2"><span class="step"><button type="button" data-vpo="${pi}:-1" aria-label="minus">−</button><b>${G.players[pi].vp.o || 0}</b><button type="button" data-vpo="${pi}:1" aria-label="plus">+</button></span> <span class="mut">painted army, bonuses</span></td>`).join('')}</tr>
         <tr class="tot"><th>Total</th><td colspan="2">${vpTotal(p0)}</td><td colspan="2">${vpTotal(p1)}</td></tr></tbody></table></div>
-        <div class="row" style="margin-top:10px"><label class="chip"><input type="checkbox" id="cpAuto"${G.cpAuto ? ' checked' : ''}> Both players gain 1 CP each Command phase</label></div>
+        <div class="row" style="margin-top:10px"><label class="chip"><input type="checkbox" id="cpAuto"${G.cpAuto ? ' checked' : ''}> Both players gain 1 CP each Command phase</label><label class="chip"><input type="checkbox" id="keepAwake"${wakePref() ? ' checked' : ''}> Keep screen on during games</label></div>
         <div class="row" style="margin-top:6px"><button class="btn sm" id="endNow" type="button">End game now</button><button class="btn sm" id="editSetup" type="button">Edit armies</button></div>
         <p class="note">${G.mission ? 'Mission: ' + esc(G.mission) : ''}${G.deploy ? ' · Deployment: ' + esc(G.deploy) : ''}</p></div>
       <div class="card"><h2>Game log</h2><ol class="log" reversed>${G.log.slice().reverse().slice(0, 80).map((l) => `<li><span class="mut">R${l.r} ${PH_SHORT[l.ph]}</span> ${esc(l.text)}</li>`).join('') || '<li class="mut">Nothing yet.</li>'}</ol></div>
@@ -251,7 +268,7 @@ function endGame() {
   clockStop(); G.ended = true; log('Game ended'); save(); renderEnd();
 }
 function renderEnd() {
-  show('vEnd'); stopTick();
+  show('vEnd'); stopTick(); wake(false);
   const [a, b] = G.players; const va = vpTotal(a), vb = vpTotal(b);
   const res = va === vb ? 'Draw' : (va > vb ? a.name : b.name) + ' wins';
   const sum = `${G.name ? G.name + ': ' : ''}${a.name} ${va} – ${vb} ${b.name}. ${res}.`;
@@ -285,14 +302,14 @@ function loadoutProfiles(d, count, phase, tk) {
   });
   return out;
 }
-function openCalc(pi, uidv) {
+function openCalc(pi, uidv, tid, phase) {
   const me = G.players[pi], foe = G.players[1 - pi];
   const sheet = $('sheet');
   const opts = (arr, sel) => arr.map((u) => `<option value="${esc(u.id)}"${u.id === sel ? ' selected' : ''}>${esc(u.name)}${u.dead ? ' (destroyed)' : ''}</option>`).join('');
   const foes = foe.units.filter((u) => !u.dead);
   sheet.innerHTML = `<h2>Damage check</h2><div class="row"><label class="f" style="flex:1 1 200px">Attacker<select id="qA">${opts(me.units, uidv)}</select></label>
-    <label class="f" style="flex:1 1 140px">Phase<select id="qP"><option value="shoot">Shooting</option><option value="fight"${G.phase === 4 ? ' selected' : ''}>Fight</option></select></label>
-    <label class="f" style="flex:1 1 200px">Target<select id="qT">${opts(foes, foes[0]?.id)}</select></label></div>
+    <label class="f" style="flex:1 1 140px">Phase<select id="qP"><option value="shoot">Shooting</option><option value="fight"${(phase ? phase === 'fight' : G.phase === 4) ? ' selected' : ''}>Fight</option></select></label>
+    <label class="f" style="flex:1 1 200px">Target<select id="qT">${opts(foes, tid || foes[0]?.id)}</select></label></div>
     <div class="qres" id="qRes"></div><p class="note">Uses each datasheet's default wargear and the models still alive, with no buffs. For buffs and full wargear choices, use the damage calculator.</p>
     <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" id="qFull" type="button">Open in calculator</button><button class="btn" id="qClose" type="button">Close</button></div>`;
   $('modal').hidden = false;
@@ -325,6 +342,204 @@ function openCalc(pi, uidv) {
     save(); flush(); location.href = 'calc.html';
   };
   run();
+}
+
+/* ---------------- stratagems, missions, reminders ---------------- */
+const splitDets = (s) => String(s || '').split(/\s*\+\s*/).filter(Boolean);
+function stratsFor(p) {
+  const F = DATA.fac[p.faction]; if (!F) return [];
+  const names = splitDets(p.detachment);
+  return F.dets.filter((d) => names.includes(d.n)).flatMap((d) => (d.sx || []).map((x) => Object.assign({det: d.n}, x)));
+}
+function stratsNow(pi) {
+  const mine = pi === activeP();
+  return stratsFor(G.players[pi]).filter((x) => (x.ph || []).includes(G.phase) && (x.who || ['b']).some((w) => w === 'b' || (w === 'y') === mine));
+}
+const phaseKey = () => `${G.round}.${G.half}.${G.phase}`;
+function usedNow(pi) { return ((G.used || {})[phaseKey()] || {})[pi] || []; }
+function useStrat(pi, name, cp) {
+  const p = G.players[pi];
+  if (p.cp < cp) { toast(`${p.name} needs ${cp} CP for ${name}`); return; }
+  snap(); p.cp -= cp;
+  const k = phaseKey(); G.used = G.used || {}; G.used[k] = G.used[k] || {}; (G.used[k][pi] = G.used[k][pi] || []).push(name);
+  log(`${p.name} used ${name}${cp ? ` (−${cp} CP, ${p.cp} left)` : ''}`, pi);
+  save(); renderBattle(); toast(`${name}${cp ? `: −${cp} CP` : ''}`, true);
+}
+function stratRow(x, pi) {
+  const used = usedNow(pi).includes(x.n); const can = G.players[pi].cp >= x.cp;
+  return `<details class="strat${used ? ' used' : ''}"><summary><span class="sn">${esc(x.n)}</span>${used ? '<span class="tag">used</span>' : ''}<span class="cpb">${x.cp} CP</span></summary>
+    <div class="sd"><div class="mut">${x.ty ? esc(x.ty) + ' · ' : ''}${esc(x.det)}</div>
+    <p><b>When:</b> ${esc(x.w)}</p>${x.tg ? `<p><b>Target:</b> ${esc(x.tg)}</p>` : ''}${x.e ? `<p><b>Effect:</b> ${esc(x.e)}</p>` : ''}
+    <button class="btn sm pri" type="button" data-strat="${pi}" data-sn="${esc(x.n)}" data-scp="${x.cp}"${can ? '' : ' disabled'}>${can ? `Use${x.cp ? ` (−${x.cp} CP)` : ''}` : `Needs ${x.cp} CP`}</button></div></details>`;
+}
+/* primary mission for a player from both dispositions */
+function primaryFor(pi) {
+  const M = DATA.mis; if (!M) return null;
+  const a = G.players[pi].disp, b = G.players[1 - pi].disp; if (!a || !b) return null;
+  return (M.matrix[a] || {})[b] || null;
+}
+/* does a scoring note like "R2+ (Cmd phase)" or "End of your turn" apply right now? */
+function timingNow(when, pi) {
+  const w = String(when || '').toLowerCase(); const r = G.round;
+  let okR = true; const m = w.match(/r(\d)\s*(?:[–-]\s*(\d)|(\+))?/);
+  if (m) { const a = +m[1]; const b = m[2] ? +m[2] : m[3] ? 5 : a; okR = r >= a && r <= b; }
+  const mine = pi === activeP();
+  if (/cmd|command/.test(w) && G.phase === 0 && (mine || /either|any/.test(w))) return okR;
+  if (/end of (your|either player|the|each)|end of turn/.test(w) && G.phase === 4 && (mine || /either|each|the battle round/.test(w))) return okR;
+  if (/end of (your opponent|the opponent)/.test(w) && G.phase === 4 && !mine) return okR;
+  return false;
+}
+const vpNum = (v) => parseInt(String(v).replace(/[^0-9-]/g, ''), 10) || 0;
+function secState(p) { if (!p.sec) p.sec = {mode: 'tactical', hand: [], done: [], gone: []}; return p.sec; }
+const cardBy = (n) => (DATA.mis?.cards || []).find((c) => c.name === n);
+function tierOf(card, mode) { const ts = card.score || []; return ts.find((t) => String(t.mode || '').toLowerCase() === mode) || ts[0]; }
+function reminders() {
+  const ap = activeP(), A = G.players[ap], out = [];
+  if (G.phase === 0) {
+    if (G.cpAuto) out.push('Both players gain 1 CP (added automatically).');
+    const sh = A.units.filter(belowHalf).map((u) => u.name); if (sh.length) out.push(`<b>Battle-shock tests</b> for ${esc(A.name)}: ${esc(sh.join(', '))}`);
+    const sk = A.units.filter((u) => u.shock && !u.dead).map((u) => u.name); if (sk.length) out.push(`Battle-shocked now: ${esc(sk.join(', '))}`);
+  }
+  for (const pi of [0, 1]) {
+    const pm = primaryFor(pi); const p = G.players[pi];
+    if (pm) for (const s of pm.score || []) if (timingNow(s.when, pi)) out.push(`<b>Primary</b> for ${esc(p.name)} (${esc(pm.mission)}): ${esc(s.when)}`);
+    if (DATA.mis) { const st = secState(p); for (const n of st.hand) { const c = cardBy(n); const t = c && tierOf(c, st.mode); if (t && timingNow(t.when, pi)) out.push(`<b>Secondary</b> for ${esc(p.name)}: ${esc(n)} (${esc(t.when)})`); } }
+  }
+  if (G.phase === 4) out.push('End of turn next: check primary and secondary scoring before you tap Next.');
+  return out;
+}
+function phasePanel() {
+  if (G.ended) return '';
+  const ap = activeP(); const rem = reminders();
+  const block = (pi, label) => { const xs = stratsNow(pi); return `<div class="sblock"><h3>${esc(G.players[pi].name)} <span class="mut">${label} · ${G.players[pi].cp} CP</span></h3>${xs.length ? xs.map((x) => stratRow(x, pi)).join('') : `<p class="note">${G.players[pi].detachment ? 'No detachment stratagems for this phase.' : 'No detachment set for this player.'}</p>`}</div>`; };
+  return `<div class="card phase"><h2>${esc(PHASES[G.phase])} phase <span class="mut">· ${esc(G.players[ap].name)}’s turn</span></h2>
+    ${rem.length ? `<ul class="rem">${rem.map((r) => `<li>${r}</li>`).join('')}</ul>` : ''}
+    <details class="sgroup" open><summary>Stratagems you can use now</summary><div class="grid2 sgrid">${block(ap, 'active player')}${block(1 - ap, 'opponent')}</div>
+    <p class="note">Detachment stratagems only; core stratagems aren’t in the datasheets.</p></details></div>`;
+}
+function missionsCard() {
+  if (!DATA.mis) return '';
+  const col = (pi) => {
+    const p = G.players[pi]; const pm = primaryFor(pi); const st = secState(p);
+    const prim = pm ? `<div class="mh"><b>${esc(pm.mission)}</b> <span class="mut">primary</span></div>` + (pm.score || []).map((s, si) => `<div class="msc"><div class="mut">${esc(s.when)}</div>${(s.items || []).map((it, ii) => `<button class="vpbtn" type="button" data-pvp="${pi}:${si}:${ii}"><b>${esc(String(it.vp).startsWith('+') ? it.vp : '+' + it.vp)}</b><span>${esc(it.text)}</span></button>`).join('')}</div>`).join('')
+      : `<p class="note">Pick both players’ primary dispositions under Edit armies to see this player’s primary mission.</p>`;
+    const deck = DATA.mis.cards.filter((c) => !st.hand.includes(c.name) && !st.done.includes(c.name) && !st.gone.includes(c.name) && (st.mode !== 'fixed' || (c.score || []).some((t) => /fixed/i.test(t.mode))));
+    const hand = st.hand.map((n) => { const c = cardBy(n); const t = c && tierOf(c, st.mode); if (!c) return '';
+      return `<div class="scard"><div class="row" style="justify-content:space-between"><b>${esc(n)}</b><button class="btn sm ghost" type="button" data-sdis="${pi}" data-card="${esc(n)}">${st.mode === 'fixed' ? 'Remove' : 'Discard'}</button></div>
+        ${t ? `<div class="mut">${esc(t.when)}${t.max ? ` · max ${esc(t.max)}` : ''}</div>${(t.items || []).map((it, ii) => `<button class="vpbtn" type="button" data-svp="${pi}" data-card="${esc(n)}" data-ii="${ii}"><b>${esc(String(it.vp).startsWith('+') ? it.vp : '+' + it.vp)}</b><span>${esc(it.text)}</span></button>`).join('')}` : ''}
+        ${c.whenDrawn ? `<p class="note">${esc(c.whenDrawn)}</p>` : ''}</div>`; }).join('');
+    return `<div class="mcol"><h3>${esc(p.name)}</h3>${prim}
+      <div class="mh" style="margin-top:12px"><b>Secondaries</b> <select data-smode="${pi}" aria-label="Secondary mode"><option value="tactical"${st.mode === 'tactical' ? ' selected' : ''}>Tactical</option><option value="fixed"${st.mode === 'fixed' ? ' selected' : ''}>Fixed</option></select></div>
+      ${hand || '<p class="note">No cards in hand.</p>'}
+      <div class="row" style="margin-top:8px">${st.mode === 'tactical' ? `<button class="btn sm" type="button" data-sdraw="${pi}"${deck.length ? '' : ' disabled'}>Draw a card</button>` : ''}
+        <select class="btn sm" data-sadd="${pi}" aria-label="Add a secondary"><option value="">${st.mode === 'fixed' ? 'Choose a fixed secondary…' : 'Add a specific card…'}</option>${deck.map((c) => `<option>${esc(c.name)}</option>`).join('')}</select></div>
+      ${st.done.length || st.gone.length ? `<p class="note">Scored: ${esc(st.done.join(', ') || 'none')}${st.gone.length ? ` · Discarded: ${esc(st.gone.join(', '))}` : ''}</p>` : ''}</div>`;
+  };
+  return `<div class="card"><h2>Missions</h2><div class="grid2">${col(0)}${col(1)}</div><p class="note">Tapping a score adds it to this round’s VP. Tap again for each objective or unit it counts.</p></div>`;
+}
+function addVP(pi, kind, n, why) {
+  const p = G.players[pi]; const r = Math.max(0, Math.min(4, G.round - 1));
+  snap(); p.vp[kind][r] = Math.max(0, p.vp[kind][r] + n);
+  log(`${p.name} scored ${n} ${kind === 'p' ? 'primary' : 'secondary'} VP: ${why}`, pi); save(); renderBattle(); renderBoard(); toast(`+${n} VP · ${p.name}`, true);
+}
+
+/* ---------------- keep screen on ---------------- */
+let wakeLock = null, wantWake = false;
+const wakePref = () => { try { return localStorage.getItem('ds-wake') !== '0'; } catch (e) { return true; } };
+async function wake(on) {
+  wantWake = !!on && wakePref();
+  try {
+    if (wantWake && !wakeLock && 'wakeLock' in navigator && !document.hidden) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
+    else if (!wantWake && wakeLock) { const w = wakeLock; wakeLock = null; await w.release(); }
+  } catch (e) { wakeLock = null; }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && wantWake) wake(true); });
+
+/* ---------------- targets, best attacker, datasheet card ---------------- */
+function targetOf(T, dT) {
+  const st = dT.st || {}; const df = dT.df || {};
+  const t = {N: Math.max(1, alive(T)), T: parseInt(st.T, 10) || 4, Sv: parseInt(st.SV, 10) || 7, Inv: df.inv || 7, W: T.W, Fnp: df.fnp || 7, FnpM: df.fnpm || 7, shield: !!df.sh, psy: !!df.psy, minusD: !!df.md, halfD: !!df.hd, apw: !!df.apw, minusHit: false, cover: false};
+  t.tkws = E.kwSet(dT.kw); return t;
+}
+const SIT = {half: true, charged: true, stat: true};
+function profLines(dA, A, ph, t) {
+  return loadoutProfiles(dA, alive(A), ph, t.tkws).map((x) => {
+    const cands = (x.pick || [x.rec]).map((r) => E.baseProfile(r, t.tkws));
+    const p = cands.reduce((a, b) => (E.ev(b, t, SIT) > E.ev(a, t, SIT) ? b : a));
+    return {p, count: x.count, name: p.name};
+  });
+}
+function openBest(pi, id) {
+  const T = G.players[pi].units.find((u) => u.id === id); const dT = T && ds(T.fac, T.ds); const ai = 1 - pi; const me = G.players[ai];
+  if (!dT) { toast('Match this unit to a datasheet first'); return; }
+  $('sheet').innerHTML = `<h2>Best attacker vs ${esc(T.name)}</h2>
+    <div class="row"><label class="f" style="flex:1 1 160px">Phase<select id="bP"><option value="shoot">Shooting</option><option value="fight"${G.phase === 4 || G.phase === 3 ? ' selected' : ''}>Fight</option></select></label></div>
+    <div id="bRes" class="bres"><p class="note">Working it out…</p></div>
+    <p class="note">${esc(me.name)}’s units with the models still alive, default wargear and no buffs, ${alive(T)} model${alive(T) === 1 ? '' : 's'} left in the target. Tap one for the full damage check.</p>
+    <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" id="bClose" type="button">Close</button></div>`;
+  $('modal').hidden = false;
+  const run = () => {
+    const ph = $('bP').value; const t = targetOf(T, dT); const rows = [];
+    for (const A of me.units) {
+      if (A.dead || !A.ds) continue; const dA = ds(A.fac, A.ds); if (!dA) continue;
+      const lines = profLines(dA, A, ph, t); if (!lines.length) continue;
+      const r = E.simulate(lines, t, SIT, 2500); rows.push({A, r, lines});
+    }
+    rows.sort((x, y) => y.r.kill - x.r.kill || y.r.avgD - x.r.avgD);
+    const pc = (x) => (x * 100).toFixed(x < 0.1 ? 1 : 0) + '%';
+    $('bRes').innerHTML = rows.length ? `<ol class="best">${rows.map(({A, r}, i) => `<li><button type="button" class="bestrow" data-ba="${esc(A.id)}"><span class="bn">${i + 1}. ${esc(A.name)}</span><span class="bk"><b>${pc(r.kill)}</b> wipe</span><span class="mut">${alive(A)} model${alive(A) === 1 ? '' : 's'} · ${r.avgD.toFixed(1)} dmg · ${r.avgS.toFixed(1)} slain</span></button></li>`).join('')}</ol>`
+      : `<p class="note">None of ${esc(me.name)}’s units have ${ph === 'fight' ? 'melee' : 'ranged'} weapons left.</p>`;
+  };
+  $('bP').addEventListener('change', () => { $('bRes').innerHTML = '<p class="note">Working it out…</p>'; setTimeout(run, 20); });
+  $('bRes').addEventListener('click', (e) => { const b = e.target.closest('[data-ba]'); if (b) openCalc(ai, b.dataset.ba, T.id, $('bP').value); });
+  $('bClose').onclick = () => { $('modal').hidden = true; };
+  setTimeout(run, 20);
+}
+function openSheet(pi, id) {
+  const u = G.players[pi].units.find((x) => x.id === id); const d = u && ds(u.fac, u.ds);
+  if (!d) { toast('This unit isn’t matched to a datasheet'); return; }
+  const st = d.st || {}; const df = d.df || {};
+  const stat = (k, l) => `<div class="sv"><span>${l}</span><b>${esc(st[k] ?? '–')}</b></div>`;
+  const wl = (m) => d.w.filter((w) => w.m === m);
+  const wt = (ws, melee) => ws.length ? `<table class="wt"><thead><tr><th>${melee ? 'Melee' : 'Ranged'}</th>${melee ? '' : '<th>Range</th>'}<th>A</th><th>${melee ? 'WS' : 'BS'}</th><th>S</th><th>AP</th><th>D</th></tr></thead><tbody>${ws.map((w) => `<tr><td><b>${esc(w.n)}</b>${w.kw ? `<div class="mut">${esc(w.kw)}</div>` : ''}</td>${melee ? '' : `<td>${esc(w.r)}</td>`}<td>${esc(w.A)}</td><td>${w.k ? w.k + '+' : 'N/A'}</td><td>${esc(w.S)}</td><td>${esc(w.AP)}</td><td>${esc(w.D)}</td></tr>`).join('')}</tbody></table>` : '';
+  const extras = [df.inv ? `Invulnerable save ${df.inv}+` : '', df.fnp ? `Feel No Pain ${df.fnp}+` : '', df.fnpm ? `Feel No Pain ${df.fnpm}+ vs mortal wounds${df.psy ? ' and psychic attacks' : ''}` : '', df.sh ? '−1 to wound vs higher-Strength attacks' : '', df.md ? '−1 Damage to attacks against it' : '', df.hd ? 'Halves damage' : ''].filter(Boolean);
+  $('sheet').innerHTML = `<h2>${esc(d.n)}</h2><div class="mut">${esc(d.f)} · ${esc(G.players[pi].name)}${u.pts ? ` · ${u.pts} pts` : ''} · ${alive(u)}/${u.models} models · ${Math.max(0, u.left)}/${u.models * u.W} wounds</div>
+    <div class="stats">${stat('M', 'M')}${stat('T', 'T')}${stat('SV', 'Sv')}${stat('W', 'W')}${stat('LD', 'Ld')}${stat('OC', 'OC')}</div>
+    ${extras.length ? `<p><b>${extras.map(esc).join(' · ')}</b></p>` : ''}
+    ${wt(wl(0), false)}${wt(wl(1), true)}
+    ${d.ld && d.ld.some((l) => l.length <= 70) ? `<p class="note"><b>Can lead:</b> ${esc(d.ld.filter((l) => l.length <= 70).join(', '))}</p>` : ''}
+    <p class="note"><b>Keywords:</b> ${esc(d.kw.filter((k) => !/^faction:/i.test(k)).join(', '))}</p>
+    <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" type="button" id="dBest">Best attacker vs this</button><button class="btn" id="dClose" type="button">Close</button></div>`;
+  $('modal').hidden = false;
+  $('dClose').onclick = () => { $('modal').hidden = true; };
+  $('dBest').onclick = () => openBest(pi, id);
+}
+
+/* ---------------- events and record ---------------- */
+function evAll() { try { return JSON.parse(localStorage.getItem('bt-events') || '{}'); } catch (e) { return {}; } }
+function evPut(ev) { const a = evAll(); a[ev.id] = ev; try { localStorage.setItem('bt-events', JSON.stringify(a)); } catch (e) {} }
+function evDel(id) { const a = evAll(); delete a[id]; try { localStorage.setItem('bt-events', JSON.stringify(a)); } catch (e) {} }
+function resultOf(g) {
+  if (!g.ended) return null; const me = g.me || 0; const a = vpTotal(g.players[me]), b = vpTotal(g.players[1 - me]);
+  return a > b ? 'W' : a < b ? 'L' : 'D';
+}
+const recStr = (gs) => { const r = {W: 0, L: 0, D: 0}; gs.forEach((g) => { const x = resultOf(g); if (x) r[x]++; }); return `${r.W}–${r.L}–${r.D}`; };
+function recordHTML() {
+  const done = Object.values(games).filter((g) => g.ended);
+  const evs = Object.values(evAll()).sort((a, b) => (b.created || 0) - (a.created || 0));
+  let h = '';
+  if (done.length) {
+    const by = (key) => { const m = {}; for (const g of done) { const k = key(g) || 'Unknown'; (m[k] ||= []).push(g); } return Object.entries(m).sort((a, b) => b[1].length - a[1].length); };
+    const tbl = (title, rows) => `<div><h3>${title}</h3><table class="rec"><tbody>${rows.map(([k, gs]) => `<tr><td>${esc(k)}</td><td class="rr">${recStr(gs)}</td></tr>`).join('')}</tbody></table></div>`;
+    h += `<div class="card rcard"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Your record</h2><span class="recbig">${recStr(done)}</span></div><p class="note" style="margin:2px 0 10px">Wins–losses–draws from finished games, as the player marked “you”.</p>
+      <div class="grid2">${tbl('By opponent’s faction', by((g) => g.players[1 - (g.me || 0)].faction))}${tbl('By your list', by((g) => { const p = g.players[g.me || 0]; return p.listName || p.faction; }))}</div></div>`;
+  }
+  h += `<div class="card" style="margin-top:12px"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Events</h2><button class="btn sm" id="newEvent" type="button">New event</button></div>
+    ${evs.length ? evs.map((ev) => { const gs = Object.values(games).filter((g) => g.eventId === ev.id).sort((a, b) => a.created - b.created);
+      return `<details class="evc"><summary><b>${esc(ev.name)}</b> <span class="mut">${ev.date ? esc(ev.date) + ' · ' : ''}${gs.length} game${gs.length === 1 ? '' : 's'} · ${recStr(gs)}</span></summary>
+        ${gs.length ? `<ol class="evg">${gs.map((g) => { const me = g.me || 0; const r = resultOf(g); return `<li><button type="button" class="evrow" data-open="${esc(g.id)}"><span>${esc(g.players[1 - me].name)} <span class="mut">${esc(g.players[1 - me].faction || '')}</span></span><span>${vpTotal(g.players[me])}–${vpTotal(g.players[1 - me])} ${r ? `<span class="res r${r}">${r}</span>` : '<span class="mut">in progress</span>'}</span></button></li>`; }).join('')}</ol>` : '<p class="note">No games yet. Pick this event when you set up a game.</p>'}
+        <div class="row"><button class="btn sm pri" type="button" data-evnew="${esc(ev.id)}">New game in this event</button><button class="btn sm ghost" type="button" data-evdel="${esc(ev.id)}">Delete event</button></div></details>`; }).join('') : '<p class="note">Group your games at a tournament or league into an event to track your record round by round.</p>'}</div>`;
+  return h;
 }
 
 /* ---------------- tick ---------------- */
@@ -360,6 +575,20 @@ function bind() {
   for (const [id, k] of [['gName', 'name'], ['gMission', 'mission'], ['gDeploy', 'deploy']]) $(id).addEventListener('input', (e) => { G[k] = e.target.value; save(); });
   $('gLimit').addEventListener('input', (e) => { G.limit = +e.target.value || 0; save(); });
   $('gFirst').addEventListener('change', (e) => { G.first = +e.target.value; save(); });
+  $('gMe').addEventListener('change', (e) => { G.me = +e.target.value; save(); });
+  $('gEvent').addEventListener('change', (e) => {
+    if (e.target.value === '__new') { const ev = newEventPrompt(); G.eventId = ev ? ev.id : (G.eventId || ''); renderEventPick(); }
+    else G.eventId = e.target.value;
+    if (G.eventId && !G.name) { const ev = evAll()[G.eventId]; const n = Object.values(games).filter((g) => g.eventId === G.eventId && g.id !== G.id).length + 1; G.name = `${ev.name}, round ${n}`; $('gName').value = G.name; }
+    save();
+  });
+  $('recordBox').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.id === 'newEvent') { if (newEventPrompt()) renderGames(); return; }
+    if (b.dataset.open) { G = games[b.dataset.open]; undoStack = []; armyTab = 0; G.ended ? renderEnd() : G.started ? renderBattle() : renderSetup(); return; }
+    if (b.dataset.evnew) { G = newGame(); G.eventId = b.dataset.evnew; const ev = evAll()[G.eventId]; const n = Object.values(games).filter((g) => g.eventId === G.eventId).length + 1; G.name = `${ev.name}, round ${n}`; games[G.id] = G; undoStack = []; renderSetup(); return; }
+    if (b.dataset.evdel) { if (b.dataset.armed) { evDel(b.dataset.evdel); for (const g of Object.values(games)) if (g.eventId === b.dataset.evdel) { g.eventId = ''; localPut(g); } renderGames(); } else { b.dataset.armed = '1'; b.textContent = 'Tap again: games are kept'; } }
+  });
   $('setupPlayers').addEventListener('input', (e) => {
     const t = e.target;
     if (t.dataset.pname) { G.players[+t.dataset.pname].name = t.value; save(); }
@@ -368,6 +597,8 @@ function bind() {
   });
   $('setupPlayers').addEventListener('change', (e) => {
     const t = e.target;
+    if (t.dataset.pdisp !== undefined) { G.players[+t.dataset.pdisp].disp = t.value; save(); return; }
+    if (t.dataset.psm !== undefined) { secState(G.players[+t.dataset.psm]).mode = t.value; save(); return; }
     if (t.dataset.pfac !== undefined) { G.players[+t.dataset.pfac].faction = t.value; save(); renderSetup(); }
     if (t.dataset.models) { const [i, ui] = t.dataset.models.split(':').map(Number); const u = G.players[i].units[ui]; u.models = Math.max(1, +t.value || 1); u.left = u.models * u.W; save(); }
     if (t.dataset.match) { const [i, ui] = t.dataset.match.split(':').map(Number); const u = G.players[i].units[ui]; const d = ds(G.players[i].faction, t.value); if (d) { Object.assign(u, {ds: d.n, name: d.n, fac: d.f, W: dsW(d)}); u.left = u.models * u.W; } save(); renderSetup(); }
@@ -413,9 +644,17 @@ function bind() {
     if (b.dataset.vpo) { const [i, d] = b.dataset.vpo.split(':').map(Number); const p = G.players[i]; if ((p.vp.o || 0) + d < 0) return; snap(); p.vp.o = (p.vp.o || 0) + d; save(); renderBattle(); return; }
     if (b.id === 'endNow') { if (b.dataset.armed) endGame(); else { b.dataset.armed = '1'; b.textContent = 'Tap again to end'; } return; }
     if (b.id === 'editSetup') { renderSetup(); return; }
+    if (b.dataset.strat !== undefined) { useStrat(+b.dataset.strat, b.dataset.sn, +b.dataset.scp || 0); return; }
+    if (b.dataset.pvp) { const [pi, si, ii] = b.dataset.pvp.split(':').map(Number); const pm = primaryFor(pi); const it = pm && pm.score[si] && pm.score[si].items[ii]; if (it) addVP(pi, 'p', vpNum(it.vp), `${pm.mission}, ${it.text}`); return; }
+    if (b.dataset.svp !== undefined) { const pi = +b.dataset.svp; const p = G.players[pi]; const st = secState(p); const c = cardBy(b.dataset.card); const tr = c && tierOf(c, st.mode); const it = tr && tr.items[+b.dataset.ii];
+      if (it) { if (st.mode === 'tactical') { st.hand = st.hand.filter((n) => n !== c.name); st.done.push(c.name); } addVP(pi, 's', vpNum(it.vp), `${c.name}, ${it.text}`); } return; }
+    if (b.dataset.sdis !== undefined) { const pi = +b.dataset.sdis; const p = G.players[pi]; const st = secState(p); snap(); st.hand = st.hand.filter((n) => n !== b.dataset.card); if (st.mode === 'tactical') st.gone.push(b.dataset.card); log(`${p.name} ${st.mode === 'tactical' ? 'discarded' : 'removed'} ${b.dataset.card}`, pi); save(); renderBattle(); return; }
+    if (b.dataset.sdraw !== undefined) { const pi = +b.dataset.sdraw; const p = G.players[pi]; const st = secState(p); const deck = DATA.mis.cards.filter((c) => !st.hand.includes(c.name) && !st.done.includes(c.name) && !st.gone.includes(c.name)); if (!deck.length) return; const c = deck[Math.floor(Math.random() * deck.length)]; snap(); st.hand.push(c.name); log(`${p.name} drew ${c.name}`, pi); save(); renderBattle(); toast(`${p.name} drew ${c.name}`, true); return; }
     const card = b.closest('[data-u]'); if (!card) return;
     const [pi, id] = card.dataset.u.split(':'); const p = G.players[+pi]; const u = p.units.find((x) => x.id === id); if (!u) return;
     if (b.dataset.calc !== undefined) { openCalc(+pi, u.id); return; }
+    if (b.dataset.best !== undefined) { openBest(+pi, u.id); return; }
+    if (b.dataset.sheet !== undefined) { openSheet(+pi, u.id); return; }
     snap();
     if (b.dataset.w) {
       const d = +b.dataset.w; const was = alive(u);
@@ -431,6 +670,9 @@ function bind() {
   $('battleBody').addEventListener('change', (e) => {
     const t = e.target;
     if (t.id === 'cpAuto') { G.cpAuto = t.checked; save(); return; }
+    if (t.id === 'keepAwake') { try { localStorage.setItem('ds-wake', t.checked ? '1' : '0'); } catch (err) {} wake(t.checked && !G.ended); toast(t.checked ? 'Screen will stay on' : 'Screen can sleep'); return; }
+    if (t.dataset.smode !== undefined) { const st = secState(G.players[+t.dataset.smode]); st.mode = t.value; save(); renderBattle(); return; }
+    if (t.dataset.sadd !== undefined && t.value) { const pi = +t.dataset.sadd; const p = G.players[pi]; snap(); secState(p).hand.push(t.value); log(`${p.name} took ${t.value}`, pi); save(); renderBattle(); return; }
     if (t.dataset.attach !== undefined) { const card = t.closest('[data-u]'); const [pi, id] = card.dataset.u.split(':'); const u = G.players[+pi].units.find((x) => x.id === id); u.attach = t.value; save(); renderBattle(); }
   });
   $('modal').addEventListener('click', (e) => { if (e.target.id === 'modal') $('modal').hidden = true; });

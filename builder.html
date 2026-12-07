@@ -84,6 +84,8 @@ main{max-width:900px;margin:0 auto;padding:18px max(4vw,14px) 30px}
 .cfbox{background:var(--bg);color:var(--ink);width:min(380px,100%);border-radius:16px;border:2px solid var(--gold);padding:20px}
 .cfbox h2{margin:0 0 6px;font-size:22px}.cfbox p{margin:0 0 16px}
 .btn.danger{background:#b3261e;border-color:#b3261e;color:#fff}
+.qrbox{display:flex;justify-content:center;margin:4px 0 8px}.qrbox svg{display:block;border:1px solid var(--line)}
+.shs{height:auto;max-height:min(92vh,820px)}
 /* detachments */
 .dets{display:flex;flex-wrap:wrap;gap:8px}
 .det{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--bg);cursor:pointer;font-size:15px}
@@ -179,8 +181,8 @@ textarea.out{width:100%;min-height:220px;border:1px solid var(--line);border-rad
     <h2 class="cz" style="margin:20px 0 0;font-size:24px">Units</h2>
     <div id="units"></div>
     <div class="card"><h2>Use this list</h2>
-      <div class="row"><button class="btn pri" id="play" type="button">Deploy: start a game with it</button><button class="btn" id="copy" type="button">Copy as text</button><button class="btn ghost" id="dup" type="button">Duplicate</button><button class="btn ghost" id="del" type="button">Delete</button></div>
-      <p class="note">The text copies in the Warhammer app style, so you can paste it to an opponent or an event.</p>
+      <div class="row"><button class="btn pri" id="play" type="button">Deploy: start a game with it</button><button class="btn" id="shareBtn" type="button">Share</button><button class="btn" id="copy" type="button">Copy as text</button><button class="btn ghost" id="dup" type="button">Duplicate</button><button class="btn ghost" id="del" type="button">Delete</button></div>
+      <p class="note">Share gives a QR code, a link and a picture of the list; another Dataslate opens the link as a ready-to-edit list. Copy as text uses the Warhammer app style for events.</p>
       <textarea class="out" id="outTxt" readonly hidden aria-label="List as text"></textarea>
     </div>
   </main>
@@ -203,6 +205,16 @@ textarea.out{width:100%;min-height:220px;border:1px solid var(--line);border-rad
   <h2 id="cfTitle">Delete list</h2><p id="cfText"></p>
   <div class="row" style="justify-content:flex-end"><button class="btn ghost" id="cfNo" type="button">Cancel</button><button class="btn danger" id="cfYes" type="button">Delete</button></div>
 </div></div>
+<div class="modal" id="shareModal" hidden><div class="sheet shs" role="dialog" aria-modal="true" aria-labelledby="shH">
+  <div class="sh"><div class="row" style="justify-content:space-between"><h2 id="shH" style="margin:0">Share list</h2><button class="btn ghost sm" id="shClose" type="button">Done</button></div></div>
+  <div class="pick" style="padding:16px">
+    <div class="qrbox" id="qrBox"></div>
+    <p class="note" style="text-align:center">Scan with a phone camera to open this list in Dataslate.</p>
+    <div class="row" style="justify-content:center;margin-top:10px"><button class="btn pri" id="shPic" type="button">Share picture</button><button class="btn" id="shLink" type="button">Share link</button><button class="btn ghost" id="shCopy" type="button">Copy link</button></div>
+    <img id="shImg" alt="Picture of the list" style="display:none;width:100%;margin-top:14px;border-radius:10px;border:1px solid var(--line)">
+  </div>
+</div></div>
+<script src="qr.js"></script>
 <div class="toast" id="toast" hidden></div>
 
 <nav class="appnav" aria-label="App sections">

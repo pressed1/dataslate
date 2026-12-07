@@ -204,5 +204,31 @@
     }
     return L.join('\n').trim() + '\n';
   }
-  window.Lists = {sizeLines, priceFor, tableFor, copyIndex, optChoice, wargear, all, get, put, remove, blank, uid, ds, chapters, unitsFor, detsFor, enhFor, canLead, entryPts, entryModels, total, dpUsed, check, toText, SIZE, isChar, kwHas, norm};
+
+  /* ---- sharing: a list packed into a link (deflate + base64url) ---- */
+  const b64u = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  const unb64u = (s) => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const b = atob(s); const u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+  async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
+  async function pack(list) {
+    const o = {v: 1, n: list.name || '', f: list.fac, c: list.chapter || '', l: list.limit, d: list.dets, u: list.units.map((e) => {
+      const a = [e.n, e.size || 0]; const x = {};
+      if (e.opts && Object.keys(e.opts).length) x.o = e.opts; if (e.warlord) x.w = 1; if (e.enh) x.e = e.enh;
+      if (e.lead) { const k = list.units.findIndex((y) => y.id === e.lead); if (k >= 0) x.l = k; }
+      if (Object.keys(x).length) a.push(x); return a; })};
+    const raw = new TextEncoder().encode(JSON.stringify(o));
+    if (typeof CompressionStream === 'function') { try { return '1' + b64u(await pipe(raw, new CompressionStream('deflate-raw'))); } catch (e) {} }
+    return '0' + b64u(raw);
+  }
+  async function unpack(s) {
+    let bytes = unb64u(s.slice(1));
+    if (s[0] === '1') { if (typeof DecompressionStream !== 'function') throw new Error('This browser can’t open compressed lists.'); bytes = await pipe(bytes, new DecompressionStream('deflate-raw')); }
+    const o = JSON.parse(new TextDecoder().decode(bytes));
+    if (!o || o.v !== 1 || !Array.isArray(o.u)) throw new Error('That link doesn’t contain a Dataslate list.');
+    const l = blank(o.f); l.name = o.n || ''; l.chapter = o.c || ''; l.limit = +o.l || 2000; l.dets = Array.isArray(o.d) ? o.d : [];
+    l.units = o.u.map((a) => { const x = a[2] || {}; return {id: uid(), n: a[0], size: +a[1] || 0, opts: x.o || {}, warlord: !!x.w, enh: x.e || '', lead: '', _l: x.l}; });
+    l.units.forEach((e) => { if (e._l != null && l.units[e._l]) e.lead = l.units[e._l].id; delete e._l; });
+    return l;
+  }
+  function shareLink(packed) { return new URL('builder.html', location.href).href.split('#')[0] + '#share=' + packed; }
+  window.Lists = {pack, unpack, shareLink, sizeLines, priceFor, tableFor, copyIndex, optChoice, wargear, all, get, put, remove, blank, uid, ds, chapters, unitsFor, detsFor, enhFor, canLead, entryPts, entryModels, total, dpUsed, check, toText, SIZE, isChar, kwHas, norm};
 })();

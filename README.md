@@ -21,6 +21,10 @@ You can also load a converted datasheet file instead.
   detachments (3 DP), one stratagem, enhancements, army rules and auras, with 20,000 simulated
   rolls per result. "Damage check" in the tracker can open a matchup straight in the calculator.
 
+## Third-party code
+
+- `qr.js`: QRCode for JavaScript, Copyright (c) 2009 Kazuhiko Arase, MIT license.
+
 ## Backups
 
 Games are stored on the device. Use **Back up games** on the Battle screen before clearing your
