@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#7a1018">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dataslate">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="nav.css">
+<title>Dataslate · Calculator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday hobby tool, confident and exact
+   IDEA an Imperial dataslate: crimson casing, gilt edges, the result read off the slate
+   PICTURE the live damage distribution drawn large, kill chance as the headline readout
+   COLOUR crimson #7a1018 field, gilt #c99a2e accent, bone-white ink on crimson; white/near-black ground
+   TYPE Cinzel for titles and the big readouts, Inter for everything else
+   LAYOUT laptop: build on the left, sticky slate right; phone: title, slate, build */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121011);--ink:light-dark(#1d1a1b,#efe9e4);--mut:light-dark(#6b6265,#a89ea0);--line:light-dark(#e3dcd8,#2d2729);--panel:light-dark(#faf7f5,#1b1718);--red:#7a1018;--red2:#9d1822;--gold:#c99a2e;--bone:#f5ecdc;--link:light-dark(#9d1822,#e0727a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Cinzel,Georgia,serif;letter-spacing:-.01em}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--red);color:var(--bone);padding:18px max(4vw,16px) 16px;border-bottom:3px solid var(--gold)}
+.top h1{margin:0;font-size:clamp(28px,4.5vw,42px);line-height:1.05}
+.top p{margin:6px 0 0;color:#e7d6c4;font-size:15px;max-width:76ch}
+.wrap{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:22px;padding:20px max(4vw,16px) 40px;max-width:1280px;margin:0 auto;align-items:start}
+@media(max-width:880px){.wrap{grid-template-columns:minmax(0,1fr)}.slate{order:-1}}
+#loading{padding:48px max(4vw,16px);font-size:17px;color:var(--mut)}
+</style>
+<header class="top">
+  <h1>Damage Calculator</h1>
+  <p>Every 11th-edition datasheet, with leaders, detachments, stratagems and enhancements. Each result is 20,000 simulated attack sequences.</p>
+</header>
+<div id="loading"><span id="loadmsg">Loading datasheets…</span></div>
+
+<main class="wrap" id="app" hidden>
+<style>
+.col{display:flex;flex-direction:column;gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card h2{margin:0 0 12px;font-size:20px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.card h3{margin:14px 0 8px;font-size:15px;font-weight:600;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.pick{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}
+label.f input,label.f select{height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);width:100%;color:var(--ink)}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.seg button{min-height:40px;padding:0 16px;border:0;background:var(--bg);cursor:pointer;font-size:15px}
+.seg button[aria-pressed=true]{background:var(--red);color:var(--bone)}
+.lhead{font-weight:600;margin:12px 0 6px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.lhead:first-child{margin-top:0}
+.tag{font-size:12px;background:var(--gold);color:#2a1d04;border-radius:4px;padding:1px 6px;font-weight:600}
+.mut{color:var(--mut);font-size:13px;font-weight:400}
+.mline{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;padding:8px 0;border-top:1px dashed var(--line)}
+.wl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;padding:8px 0;border-top:1px solid var(--line);cursor:pointer;align-items:start}
+.wl input{width:18px;height:18px;margin-top:3px;accent-color:var(--red2);grid-row:span 2}
+.wl .mut{grid-column:2}
+.wl.off{opacity:.45}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:flex;align-items:center;gap:6px;min-height:40px;padding:4px 12px;border:1px solid var(--line);border-radius:20px;background:var(--bg);font-size:14px;cursor:pointer;user-select:none}
+.chip input{width:18px;height:18px;accent-color:var(--red2);margin:0;flex:none}
+.chip:has(input:checked){border-color:var(--red2);background:color-mix(in srgb,var(--red2) 10%,var(--bg))}
+.chip.dim{opacity:.45;cursor:not-allowed}
+.chip.sit{border-style:dashed}
+.btn{min-height:44px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:15px}
+.btn.pri{background:var(--red);color:var(--bone);border-color:var(--red)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.note{font-size:13px;color:var(--mut);margin:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+</style>
+<section class="col">
+  <div class="card" id="attacker">
+    <h2>Attacker <span class="seg" role="group" aria-label="Phase"><button type="button" data-phase="shoot">Shooting</button><button type="button" data-phase="fight">Fight</button></span></h2>
+    <div class="pick">
+      <label class="f">Faction<select id="aFac"></select></label>
+      <label class="f">Unit<select id="aUnit"></select></label>
+      <label class="f">Attached leader<select id="aLead"></select></label>
+    </div>
+    <h3>Unit size and wargear</h3>
+    <div id="loadout"></div>
+    <h3>Weapons used this phase <span class="mut">best profile picked automatically; untick to leave one out</span></h3>
+    <div id="wlist"></div>
+  </div>
+
+  <div class="card" id="buffs">
+    <h2>Buffs <span class="row"><button class="btn pri" id="best" type="button">Pick best buffs</button><button class="btn" id="clear" type="button">Clear</button></span></h2>
+    <label class="chip" style="width:max-content;max-width:100%"><input type="checkbox" id="situ">Allow situational buffs (below strength, on objectives, just disembarked)</label>
+    <h3>Detachments <span class="mut" id="dpUsed"></span></h3>
+    <div class="chips" id="dets"></div>
+    <h3>Detachment rules</h3>
+    <div class="chips" id="rulesBox"></div>
+    <div class="pick" style="margin-top:12px">
+      <label class="f">Stratagem (one per unit per phase)<select id="strat"></select></label>
+      <label class="f">Enhancement<select id="enh"></select></label>
+    </div>
+    <h3>Army rule options</h3>
+    <div class="chips" id="armyBox"></div>
+    <h3>Datasheet abilities</h3>
+    <div class="chips" id="abBox"></div>
+    <h3>Aura from another character <span class="mut">one at a time</span></h3>
+    <div class="chips" id="auraBox"></div>
+  </div>
+
+  <div class="card" id="target">
+    <h2>Target</h2>
+    <div class="pick">
+      <label class="f">Faction<select id="tFac"></select></label>
+      <label class="f">Unit<select id="tUnit"></select></label>
+    </div>
+    <div class="grid" style="margin-top:12px">
+      <label class="f">Models<input id="tN" type="number" min="1" inputmode="numeric"></label>
+      <label class="f">Toughness<input id="tT" type="number" min="1" inputmode="numeric"></label>
+      <label class="f">Save<select id="tSv"></select></label>
+      <label class="f">Invuln<select id="tInv"></select></label>
+      <label class="f">Wounds each<input id="tW" type="number" min="1" inputmode="numeric"></label>
+      <label class="f">Feel No Pain<select id="tFnp"></select></label>
+      <label class="f">FNP vs mortals<select id="tFnpM"></select></label>
+    </div>
+    <div class="chips" style="margin-top:12px">
+      <label class="chip"><input type="checkbox" id="tShield">−1 to wound if S &gt; T</label>
+      <label class="chip"><input type="checkbox" id="tPsy">Mortal FNP also vs psychic</label>
+      <label class="chip"><input type="checkbox" id="tApw">−1 AP against it</label>
+      <label class="chip"><input type="checkbox" id="tMinusD">−1 Damage</label>
+      <label class="chip"><input type="checkbox" id="tHalf">Halve Damage</label>
+      <label class="chip"><input type="checkbox" id="tMinusHit">−1 to be hit</label>
+      <label class="chip"><input type="checkbox" id="tCover">In cover</label>
+    </div>
+    <p class="note" style="margin-top:10px">Picking a datasheet fills in its defensive rules where they could be read automatically. Mixed units use the first model's profile.</p>
+  </div>
+
+  <div class="card" id="situation">
+    <h2>Situation</h2>
+    <div class="chips">
+      <label class="chip"><input type="checkbox" id="s_half">Within half range</label>
+      <label class="chip"><input type="checkbox" id="s_charged">Charged this turn</label>
+      <label class="chip"><input type="checkbox" id="s_stat">Remained stationary</label>
+    </div>
+  </div>
+</section>
+
+<style>
+.slate{position:sticky;top:12px;background:var(--red);color:var(--bone);border:2px solid var(--gold);border-radius:14px;padding:18px;box-shadow:0 0 0 4px color-mix(in srgb,var(--gold) 18%,transparent)}
+@media(max-width:880px){.slate{top:0;z-index:5;border-radius:0 0 14px 14px;margin:-20px calc(-1*max(4vw,16px)) 0;border-top:0}}
+.read{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 18px}
+.read .k{font-size:13px;color:#e7cfb6}
+.read .v{font-family:Cinzel,Georgia,serif;font-size:clamp(28px,5vw,44px);line-height:1;white-space:nowrap}
+.read .v.gold{color:#f2c75c}
+.read .s{font-size:13px;color:#e7cfb6;white-space:nowrap}
+.fig{position:relative;height:160px;margin-top:14px;border-top:1px solid color-mix(in srgb,var(--gold) 45%,transparent)}
+.fig svg{position:absolute;inset:6px 0 0;width:100%;height:calc(100% - 6px)}
+.fig text{font:12px Inter,system-ui,sans-serif;fill:#e7cfb6}
+.funnel{margin-top:12px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center;font-size:13px}
+.funnel .bar{height:10px;background:color-mix(in srgb,var(--bone) 18%,transparent);border-radius:3px;overflow:hidden}
+.funnel .bar i{display:block;height:100%;background:var(--gold)}
+.funnel .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.active{margin:12px 0 0;padding:10px 0 0;border-top:1px solid color-mix(in srgb,var(--gold) 45%,transparent);list-style:none;font-size:13px;display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto}
+.active span{color:#e7cfb6}
+.slbtns{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.slbtns .btn{background:transparent;color:var(--bone);border-color:color-mix(in srgb,var(--gold) 60%,transparent)}
+.busy{opacity:.65;transition:opacity .15s}
+.tog{display:none}
+@media(max-width:880px){.slate{padding:12px 16px}.read{gap:6px 14px}.read .v{font-size:30px}.read .s{display:none}.funnel,.slbtns,.active,.fig{display:none}.slate.open .fig{display:block}.fig{height:110px}.slate.open .funnel{display:grid}.slate.open .slbtns,.slate.open .active{display:flex}.tog{display:block;margin-top:6px;background:none;border:0;color:#f2c75c;font-size:14px;min-height:36px;padding:0;cursor:pointer}}
+</style>
+<aside class="slate" id="result" aria-live="polite">
+  <div class="read">
+    <div><div class="k">Chance to wipe the target</div><div class="v gold" id="rKill">—</div><div class="s" id="rKillS">&nbsp;</div></div>
+    <div><div class="k">Average damage</div><div class="v" id="rDmg">—</div><div class="s" id="rDmgS">&nbsp;</div></div>
+    <div><div class="k">Average models slain</div><div class="v" id="rSlain">—</div><div class="s" id="rSlainS">&nbsp;</div></div>
+    <div><div class="k">At least one slain</div><div class="v" id="rOne">—</div><div class="s">&nbsp;</div></div>
+  </div>
+  <div class="fig" id="fig" role="img" aria-label="Distribution of total damage dealt"><svg id="chart"></svg></div>
+  <button class="tog" id="tog" type="button">Show details</button>
+  <div class="funnel" id="funnel"></div>
+  <ul class="active" id="active"></ul>
+  <div class="slbtns">
+    <button class="btn" id="copy" type="button">Copy summary</button>
+    <button class="btn" id="reset" type="button">Reset</button>
+  </div>
+</aside>
+</main>
+<script src="datagen.js"></script>
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="calc.js"></script>
+<nav class="appnav" aria-label="App sections">
+  <a href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>Home</a>
+  <a href="battle.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 21V4h11l-1 4 5 1v8h-9l1-4H4"/></svg>Battle</a>
+  <a href="calc.html" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.3" fill="currentColor"/><circle cx="15" cy="15" r="1.3" fill="currentColor"/><circle cx="15" cy="9" r="1.3" fill="currentColor"/><circle cx="9" cy="15" r="1.3" fill="currentColor"/></svg>Calculator</a>
+</nav>
+<script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
+</body>
+</html>

@@ -1,0 +1,359 @@
+/* Builds the app's compact datasheet file from the IRONBUILT 11th-edition dataset, on the device.
+   A line-for-line port of the converter used to make dataslate-data.json. */
+(function (root) {
+  'use strict';
+  const LION_KW = ['monster', 'character', 'epic hero', 'imperium', 'mobile', 'primarch', 'adeptus astartes', 'dark angels'];
+  const SKIP_FACTIONS = new Set(['Adeptus Astartes', 'Adeptus Custodes']);
+
+  // ---- Python-compatible helpers ----
+  const has = (o, k) => o != null && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k);
+  const get = (o, k, d) => (has(o, k) ? o[k] : d === undefined ? null : d);
+  const T = (x) => !(x == null || x === false || x === 0 || x === '' || (Array.isArray(x) && !x.length) ||
+    (typeof x === 'object' && !Array.isArray(x) && !Object.keys(x).length) || Number.isNaN(x));
+  const or = (...xs) => { for (const x of xs) if (T(x)) return x; return xs[xs.length - 1]; };
+  const S = (x) => (x == null ? 'None' : x === true ? 'True' : x === false ? 'False' : String(x));
+  const nl = (x) => (x === undefined ? null : x);
+  const caps = (s) => s.replace(/\^\^\*\*(.+?)\^\^\*\*/g, (_, a) => a.toUpperCase());
+  const STRIP = (s) => (s || '').replace(/[\^\*]/g, '');
+  const norm = (s) => S(s).toLowerCase().replace(/[^a-z0-9 \/\-]/g, '').trim();
+  const isDict = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
+
+  function kwOk(applies, unitKw, unitName) {
+    if (!T(applies)) return true;
+    const ukw = new Set(unitKw.map((k) => norm(k).split('faction ').join('')));
+    ukw.add(norm(unitName));
+    const any = (get(applies, 'keywordsAny', []) || []).map(norm);
+    const all = (get(applies, 'keywordsAll', []) || []).map(norm);
+    const none = (get(applies, 'keywordsNone', []) || []).map(norm);
+    const names = (has(applies, 'nameAny') ? applies.nameAny : get(applies, 'unitAny', [])) || [];
+    const nn = names.map(norm);
+    if (any.length && !any.some((k) => ukw.has(k))) return false;
+    if (all.length && !all.every((k) => ukw.has(k))) return false;
+    if (none.length && none.some((k) => ukw.has(k))) return false;
+    if (nn.length && !nn.includes(norm(unitName))) return false;
+    return true;
+  }
+  function targetOk(t) {
+    if (!T(t)) return true;
+    const lk = new Set(LION_KW.map(norm));
+    const any = (get(t, 'keywordsAny', []) || []).map(norm);
+    const none = (get(t, 'keywordsNone', []) || []).map(norm);
+    if (any.length && !any.some((k) => lk.has(k))) return false;
+    if (none.length && none.some((k) => lk.has(k))) return false;
+    return true;
+  }
+
+  const TARGET_WORDS = '(INFANTRY|PSYKER|VEHICLE|MONSTER|CHARACTER|FLY|DAEMON|BEAST|SWARM|MOUNTED|TITANIC|WALKER|AIRCRAFT|EPIC HERO|BATTLELINE|TYRANIDS|ORKS|CHAOS|NECRONS|AELDARI|DRUKHARI)';
+  const FRIENDLY = () => /friendly ((?:[A-Z][A-Z'\-]+\s?)+?)\s?(?:units?|models?)(?:\s*\(excluding ([^)]*)\))?/g;
+  const splitEx = (s) => s.replace(/units?|models?/g, '').split(/[\/,]| and | or /);
+
+  function friendlyOk(t, unitKw) {
+    if (unitKw == null) return true;
+    const ks = unitKw.map((k) => norm(k).split('faction ').join('')).join(' ');
+    const ksw = ks.split(/\s+/).filter(Boolean);
+    for (const m of t.matchAll(FRIENDLY())) {
+      const words = m[1].split(/\s+/).filter(Boolean).map((w) => w.toLowerCase()).filter((w) => w !== 'your');
+      if (words.length && !words.every((w) => ks.includes(w))) return false;
+      if (m[2]) {
+        const ex = splitEx(m[2]).map((w) => w.trim().toLowerCase());
+        if (ex.some((w) => w && ksw.includes(w))) return false;
+      }
+    }
+    return true;
+  }
+  const SITU = /objective|below (half|starting)|no other friendly|lone|disembark|destroyed this|was destroyed|terrain|defensive line|within range of your vowed|above starting/;
+  const situational = (txt) => SITU.test(S(txt).toLowerCase());
+
+  function parseAbility(text, unitKw) {
+    const t = caps(text).replace(/[\^\*]/g, '');
+    const tl = t.toLowerCase();
+    if (tl.includes('bondsman') || /select one other|another friendly/.test(tl)) return null;
+    if (!friendlyOk(t, unitKw)) return null;
+    if (/(attack|attacks) (that )?targets? (this|your|the bearer)|targets this unit|subtract 1 from the (hit|wound)/.test(tl)) return null;
+    if (/enemy unit.*(must|cannot)|battle-shock|objective control|\bmove\b|advance|fall back|charge roll/.test(tl) && !/wound roll|hit roll|\[/.test(tl)) return null;
+    const eff = {};
+    let m;
+    if (/add 1 to the wound roll|\+1 to (the )?wound/.test(tl)) eff.woundMod = 1;
+    if (/add 1 to the hit roll|\+1 to (the )?hit/.test(tl)) eff.hitMod = 1;
+    if (/re-roll (the|a) hit roll(?! of 1)|re-roll hit rolls(?! of 1)/.test(tl)) eff.hitRerollFull = true;
+    else if (/hit rolls? of 1/.test(tl)) eff.hitRerollOnes = true;
+    if (/re-roll (the|a) wound roll(?! of 1)|re-roll wound rolls(?! of 1)/.test(tl)) eff.woundRerollFull = true;
+    else if (/wound rolls? of 1/.test(tl)) eff.woundRerollOnes = true;
+    if (tl.includes('lethal hits')) eff.addsLethal = true;
+    if ((m = tl.match(/sustained hits (\d)/))) eff.addsSustained = parseInt(m[1], 10);
+    if (tl.includes('devastating wounds')) eff.addsDevastating = true;
+    if (tl.includes('[lance]')) eff.addsLance = true;
+    if ((m = tl.match(/\+(\d) a\b/))) eff.attacksMod = parseInt(m[1], 10);
+    else if (/(add|\+)\s?1 to the attacks|attacks characteristic .* by 1/.test(tl)) eff.attacksMod = 1;
+    if (/(add|\+)\s?1 to the damage|damage characteristic .* by 1|\+1 d\b/.test(tl)) eff.damageMod = 1;
+    if (/armour penetration characteristic .* by 1|improve .*ap.* by 1|\+1 ap\b/.test(tl)) eff.apMod = 1;
+    if (/(add|\+)\s?1 to the strength|strength characteristic .* by 1/.test(tl)) eff.sMod = 1;
+    if ((m = tl.match(/unmodified hit roll of (\d)\+ scores a critical hit/))) eff.critHitOn = parseInt(m[1], 10);
+    if (!Object.keys(eff).length) return null;
+    const scope = tl.includes('melee') && !tl.includes('ranged') ? 'melee'
+      : ((tl.includes('ranged') || tl.includes('shoot')) && !tl.includes('melee') ? 'ranged' : 'all');
+    let targ = [...t.matchAll(new RegExp('(?:targets?|against) (?:an? |one or more )?(?:enemy )?' + TARGET_WORDS, 'g'))].map((x) => x[1]);
+    const cond = situational(tl);
+    if (tl.includes('higher t') || tl.includes('toughness characteristic is greater') || tl.includes('greater than this unit')) targ = ['MONSTER'];
+    const okT = new Set([...LION_KW, 'monster']);
+    if (targ.length && !targ.some((x) => okT.has(x.toLowerCase()))) return null;
+    const selfOnly = ((tl.includes('this model') || tl.includes('the bearer')) && !tl.split('this unit').join('').includes('unit')) || /character models/.test(tl);
+    return {effect: eff, scope, cond, self_only: selfOnly};
+  }
+  function parseOptions(text, unitKw) {
+    const t = caps(text).replace(/[\^\*]/g, '');
+    if (/one of|choose|select one|\nor:|- or/.test(t.toLowerCase())) {
+      const parts = t.split('\n');
+      const head = parts[0];
+      const lines = parts.slice(1).filter((l) => /^[-■•]/.test(l.trim()) || l.toLowerCase().trim().startsWith('- or'));
+      const opts = lines.map((l) => parseAbility(head + ' ' + l, unitKw)).filter(Boolean);
+      if (opts.length) return opts;
+    }
+    const r = parseAbility(t, unitKw);
+    return r ? [r] : [];
+  }
+
+  function Buff(id, name, cat, effect, scope, o) {
+    o = o || {};
+    return {id, name, cat, effect, scope, group: nl(o.group), cond: o.cond || false, weapon: nl(o.weapon), self_only: o.self_only || false};
+  }
+  function effClean(e) {
+    const out = {};
+    for (const [k, v] of Object.entries(T(e) ? e : {})) {
+      if (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string' || (k === 'addsAnti' && isDict(v))) out[k] = v;
+    }
+    return out;
+  }
+  function bufrec(b, at, tt, fw) {
+    const r = {i: b.id, n: b.name, c: b.cat, e: effClean(b.effect), s: or(b.scope, 'all')};
+    if (T(b.group)) r.g = b.group;
+    if (T(b.cond)) r.cd = 1;
+    if (T(b.self_only)) r.so = 1;
+    if (T(b.weapon)) r.wn = get(b.weapon, 'nameAny', []);
+    if (T(at)) r.at = at;
+    if (T(tt)) r.tt = tt;
+    if (T(fw)) r.fw = fw;
+    return r;
+  }
+  function friendlyWords(text) {
+    const t = caps(text || '').replace(/[\^\*]/g, '');
+    const m = FRIENDLY().exec(t);
+    if (!m) return null;
+    const w = m[1].split(/\s+/).filter(Boolean).map((x) => x.toLowerCase());
+    const ex = splitEx(m[2] || '').map((x) => x.trim().toLowerCase()).filter(Boolean);
+    return {w, x: ex};
+  }
+  function defense(u) {
+    let apw = 0, inv = null, fnp = null, fnpm = null, shield = false, minusd = false, halfd = false, psy = false, m;
+    for (const c of or(get(u, 'coreRules', []), [])) {
+      if (get(c, 'name') === 'Invulnerable Save') { m = S(get(c, 'value')).match(/(\d)\+/); inv = m ? +m[1] : null; }
+      if (get(c, 'name') === 'Feel No Pain') { m = S(get(c, 'value')).match(/(\d)\+/); fnp = m ? +m[1] : null; }
+    }
+    for (const a of get(u, 'abilities', [])) {
+      const t = STRIP(get(a, 'desc', '')).toLowerCase(); const nm = get(a, 'name', '').toLowerCase();
+      if (nm.startsWith('invulnerable') && inv == null && !t.includes('ranged attacks only')) {
+        m = t.match(/(\d)\+ invulnerable/); inv = m ? +m[1] : inv;
+      }
+      const own = !t.includes('friendly') && !t.includes('once per') && !t.includes('objective') && !t.slice(0, 12).includes('while');
+      m = t.match(/feel no pain (\d)\+/);
+      if (m && t.includes('mortal') && own) { fnpm = +m[1]; psy = psy || t.includes('psychic'); }
+      else if (m && own && !T(fnp) && !t.includes('against')) fnp = +m[1];
+      if (own && /\b(s|strength)\b[^.]*(higher|greater|exceeds|more)[^.]*\b(t|toughness)\b/.test(t) && /(-1|subtract 1)[^.]*wound/.test(t) && t.includes('targets this unit')) shield = true;
+      if (own && /(subtract 1 from the damage|-1 d\b|-1 damage)/.test(t) && (t.includes('allocated') || t.includes('targets this') || t.includes('this model'))) minusd = true;
+      if (own && t.includes('targets this unit') && /-1 ap|worsen the armour penetration/.test(t)) apw = 1;
+      if (t.includes('halve the damage')) halfd = true;
+    }
+    return {inv, fnp, fnpm, sh: +shield, md: +minusd, hd: +halfd, psy: +psy, apw};
+  }
+  function flattenGroups(models) {
+    const out = [];
+    for (const m of models) {
+      if (T(get(m, 'isGroup'))) {
+        let leaves = [];
+        for (const k of m.models) {
+          if (T(get(k, 'isGroup'))) { for (const [, sub] of flattenGroups([k])) leaves = leaves.concat(sub); }
+          else leaves.push({model: k, max: or(get(k, 'max'), get(k, 'min'), 1), min: or(get(k, 'min'), 0)});
+        }
+        const cap = or(get(m, 'max'), leaves.reduce((a, x) => a + x.max, 0));
+        out.push([cap, leaves]);
+      } else out.push([or(get(m, 'max'), get(m, 'min'), 1), [{model: m, max: or(get(m, 'max'), get(m, 'min'), 1), min: or(get(m, 'min'), 0)}]]);
+    }
+    return out;
+  }
+  function weaponRec(w) {
+    const melee = S(get(w, 'type', '')).includes('Melee') || S(get(w, 'Range', '')).toLowerCase().startsWith('melee');
+    const sk = S(melee ? get(w, 'WS') : get(w, 'BS')).match(/(\d)\+/);
+    const kwRaw = get(w, 'Keywords', '');
+    return {n: get(w, 'name', '?').replace(/^[➤\s]+/, ''), m: melee ? 1 : 0, r: S(get(w, 'Range', '')),
+      A: S(get(w, 'A', '1')), k: sk ? +sk[1] : 0, S: S(get(w, 'S', '')), AP: S(get(w, 'AP', '0')),
+      D: S(get(w, 'D', '1')), kw: ['-', 'None'].includes(S(kwRaw).trim()) ? '' : S(or(kwRaw, ''))};
+  }
+  const wkey = (w) => JSON.stringify([get(w, 'name'), get(w, 'Range'), get(w, 'A'), has(w, 'BS') ? w.BS : get(w, 'WS'), get(w, 'S'), get(w, 'AP'), get(w, 'D'), get(w, 'Keywords')]);
+
+  function unitAbilityBuffs(C, unit, leader) {
+    const out = [];
+    const ctx = has(C.factions, unit.faction + ' (Codex)') ? C.factions[unit.faction + ' (Codex)'] : get(C.factions, unit.faction, {});
+    const covered = new Set();
+    const names = new Set(unit.abilities.map((a) => norm(get(a, 'name', ''))));
+    const names2 = new Set([...names].map((n) => n.split(' (')[0]));
+    for (const e of get(ctx, 'offence', [])) {
+      const s = get(e, 'source', {});
+      if ((get(e, 'name', '') + get(s, 'ability', '')).toLowerCase().includes('bondsman')) continue;
+      if (get(s, 'kind') === 'datasheet' && kwOk(get(e, 'appliesTo'), unit.kw, unit.name) && targetOk(get(e, 'appliesToTarget'))) {
+        const ab = norm(get(s, 'ability', ''));
+        if (names.has(ab) || names2.has(ab.split(' (')[0])) {
+          out.push(Buff(e.id, e.name, 'ability', get(e, 'effect', {}), get(e, 'scope', 'all'),
+            {group: get(e, 'group'), cond: or(get(e, 'cond', false), situational(get(e, 'name', '') + get(e, 'desc', ''))), weapon: get(e, 'appliesToWeapon')}));
+          covered.add(ab);
+        }
+      }
+    }
+    for (const a of unit.abilities) {
+      const nm = get(a, 'name', '');
+      if (nm.toLowerCase().includes('bondsman')) continue;
+      if (covered.has(norm(nm)) || ['leader', 'invulnerable', 'damaged', 'feel no pain', 'deadly demise'].some((p) => nm.toLowerCase().startsWith(p))) continue;
+      parseOptions(get(a, 'desc', ''), unit.kw).forEach((r, j) => {
+        out.push(Buff(`abil:${nm}:${j}`, nm, 'ability', r.effect, r.scope, {cond: r.cond, self_only: r.self_only && leader, group: 'abil:' + nm}));
+      });
+    }
+    return out;
+  }
+
+  function build(D, C, onProgress) {
+    const units = [], facOut = {};
+    const facNames = Object.keys(D.factions);
+    const gateFix = get(C.stratagems, 'gateFix', {}) || {};
+    facNames.forEach((fname, fi) => {
+      if (onProgress) onProgress(fi / facNames.length);
+      if (SKIP_FACTIONS.has(fname)) return;
+      const f = D.factions[fname];
+      const fac = fname.replace(' (Codex)', '');
+      for (const u of f.data.units) {
+        const wtab = [], widx = new Map();
+        const W = (w) => { const k = wkey(w); if (!widx.has(k)) { widx.set(k, wtab.length); wtab.push(weaponRec(w)); } return widx.get(k); };
+        const lines = [];
+        flattenGroups(get(u, 'models', [])).forEach(([cap, leaves], gi) => {
+          for (const lf of leaves) {
+            const m = lf.model;
+            const dflt = get(m, 'default', []).filter((w) => isDict(w) && T(get(w, 'A'))).map(W);
+            const groups = [];
+            for (const g of or(get(m, 'groups', []), [])) {
+              const opts = [];
+              for (const o of get(g, 'options', [])) {
+                const ws = or(get(o, 'weapons'), []).filter((w) => isDict(w) && T(get(w, 'A'))).map(W);
+                const od = {n: get(o, 'name'), w: ws};
+                if (T(get(o, 'unitMax')) || T(get(o, 'max'))) od.cap = or(get(o, 'unitMax'), get(o, 'max'));
+                if (T(get(o, 'per'))) { od.per = o.per; od.pm = or(get(o, 'perMax'), 1); }
+                if (get(o, 'id') === get(g, 'default')) od.d = 1;
+                opts.push(od);
+              }
+              if (opts.some((o) => o.w.length)) groups.push({n: get(g, 'name'), o: opts, mn: get(g, 'min', 0)});
+            }
+            const st = or(get(m, 'stats'), get(u, 'stats', {}));
+            lines.push({n: get(m, 'name'), a: gi, cap, mn: lf.min, mx: lf.max, d: dflt, g: groups, T: get(st, 'T'), Sv: get(st, 'SV'), W: get(st, 'W')});
+          }
+        });
+        let leads = [];
+        for (const a of get(u, 'abilities', [])) {
+          if (get(a, 'name', '').toLowerCase().startsWith('leader')) {
+            leads = STRIP(get(a, 'desc', '')).split('\n').slice(1).map((l) => l.replace(/^[■\-\*•\s]+/, '').trim());
+            leads = leads.filter((l) => l && !l.toLowerCase().startsWith('this model'));
+          }
+        }
+        const kws = get(u, 'keywords', []);
+        const unitLike = {faction: fac, name: u.name, kw: kws.map((k) => k.toLowerCase()), abilities: get(u, 'abilities', [])};
+        const seen = new Set(), abl = [];
+        for (const lf of [false, true]) {
+          for (const b of unitAbilityBuffs(C, unitLike, lf)) {
+            const r = bufrec(b); r.ld = +lf;
+            const k = JSON.stringify([r.i, r.so || 0, r.ld]);
+            if (seen.has(k)) continue; seen.add(k); abl.push(r);
+          }
+        }
+        const pts = [...or(get(u, 'ptsTiers'), [])].sort((a, b) => a[0] - b[0]);
+        units.push({f: fac, n: u.name, kw: kws, st: get(u, 'stats', {}), df: defense(u), L: lines, w: wtab, ld: leads, p: pts, ab: abl,
+          epic: +kws.includes('Epic Hero'), ch: +kws.includes('Character')});
+      }
+      const ctx = or(get(C.factions, fname), get(C.factions, fac, {}));
+      const army = [];
+      for (const e of get(ctx, 'offence', [])) {
+        const s = get(e, 'source', {}); const kind = get(s, 'kind');
+        if (kind !== 'army-rule' && kind !== 'character-aura') continue;
+        const txt = get(e, 'name', '') + ' ' + get(e, 'desc', '');
+        if (txt.toLowerCase().includes('bondsman')) continue;
+        const src = or(get(s, 'unit'), '');
+        const b = Buff(e.id, e.name, kind, get(e, 'effect', {}), get(e, 'scope', 'all'),
+          {group: get(e, 'group'), cond: or(get(e, 'cond', false), situational(txt)), weapon: get(e, 'appliesToWeapon')});
+        const r = bufrec(b, get(e, 'appliesTo'), get(e, 'appliesToTarget'));
+        if (T(src)) r.src = src;
+        if (kind === 'character-aura' && /led by|leading|attached/.test(txt.toLowerCase())) r.att = 1;
+        if (txt.toLowerCase().includes('disembark')) r.dis = 1;
+        army.push(r);
+      }
+      const ctxrules = {};
+      for (const e of get(ctx, 'offence', [])) {
+        const k = get(get(e, 'source', {}), 'kind');
+        if ((k === 'detachment-rule' || k === 'stratagem') && T(get(e, 'detachment'))) (ctxrules[e.detachment] = ctxrules[e.detachment] || []).push(e);
+      }
+      const dets = [];
+      for (const [dn, dd] of Object.entries(f.detData)) {
+        if (dn.startsWith('_') || !isDict(dd)) continue;
+        const d = {n: dn, dp: get(dd, 'dp', 2), ch: get(dd, 'chapter'), r: [], s: [], e: []};
+        if ((get(dd, 'rule', '') + dn).toLowerCase().includes('deathwatch') && fac === 'Adeptus Astartes') d.ch = 'Deathwatch';
+        for (const e of ctxrules[dn] || []) {
+          const txt = get(e, 'name', '') + ' ' + get(e, 'desc', '');
+          const b = Buff(e.id, e.name, e.source.kind, get(e, 'effect', {}), get(e, 'scope', 'all'),
+            {group: get(e, 'group'), cond: or(get(e, 'cond', false), situational(txt)), weapon: get(e, 'appliesToWeapon')});
+          const r = bufrec(b, get(e, 'appliesTo'), get(e, 'appliesToTarget'));
+          if (txt.toLowerCase().includes('disembark')) r.dis = 1;
+          (e.source.kind === 'detachment-rule' ? d.r : d.s).push(r);
+        }
+        if (!d.r.length && T(get(dd, 'rule'))) {
+          parseOptions(dd.rule, null).forEach((rr, j) => {
+            const b = Buff(`det:${dn}:${j}`, get(dd, 'ruleName', dn), 'detachment-rule', rr.effect, rr.scope, {cond: rr.cond, group: `det:${dn}`, self_only: rr.self_only});
+            d.r.push(bufrec(b, null, null, friendlyWords(dd.rule)));
+          });
+        }
+        for (const s of get(dd, 'stratagems', [])) {
+          let mb = get(s, 'mathBuff');
+          const gf = or(get(gateFix, s.name), get(gateFix, `${dn}::${s.name}`));
+          if (T(mb) && T(gf)) {
+            mb = Object.assign({}, mb);
+            for (const [k, v] of Object.entries(gf)) if (['appliesTo', 'appliesToTarget', 'effect', 'scope'].includes(k)) mb[k] = v;
+          }
+          if (!T(mb)) { const co = get(C.stratagems.offence, `${dn}::${s.name}`); if (T(co)) mb = co; }
+          if (!T(mb)) continue;
+          const txt = get(s, 'target', '') + ' ' + get(s, 'effect', '') + ' ' + or(get(mb, 'note', ''), '');
+          const b = Buff(`${dn}::${s.name}`, s.name, 'strat', get(mb, 'effect', {}), get(mb, 'scope', 'all'),
+            {weapon: get(mb, 'appliesToWeapon'), cond: T(get(mb, 'requiresCondition')) || situational(txt), self_only: get(mb, 'selfModelOnly', false)});
+          const r = bufrec(b, get(mb, 'appliesTo'), get(mb, 'appliesToTarget'),
+            !T(get(mb, 'appliesTo')) ? friendlyWords(get(s, 'target', '').split('your army').join('')) : null);
+          r.cp = get(s, 'cp', 1);
+          if (txt.toLowerCase().includes('disembark')) r.dis = 1;
+          if (d.s.some((x) => x.n === r.n)) continue;
+          d.s.push(r);
+        }
+        const EO = C.enhancements.offence;
+        for (const e of f.data.enhancements) {
+          if (get(e, 'detachment') !== dn) continue;
+          const ce = or(get(EO, `${fname}::${e.name}`), get(EO, `${fac}::${e.name}`), get(EO, e.name));
+          if (!T(ce)) continue;
+          const desc = caps(get(e, 'desc', ''));
+          const m = desc.replace(/[\^\*]/g, '').match(/^\s*((?:[A-Z][A-Z'\-]+\s?)+) models? only/);
+          const unitwide = /bearer's unit|models in (the bearer's|its|that|this) unit|while the bearer is leading/.test(desc.toLowerCase());
+          const b = Buff('enh:' + e.name, e.name, 'enh', get(ce, 'effect', {}), get(ce, 'scope', 'all'),
+            {cond: get(ce, 'cond', false), self_only: !unitwide, weapon: get(ce, 'appliesToWeapon')});
+          const r = bufrec(b); r.pts = get(e, 'pts');
+          if (m) r.only = m[1].split(/\s+/).filter(Boolean).map((w) => w.toLowerCase());
+          d.e.push(r);
+        }
+        dets.push(d);
+      }
+      facOut[fac] = {army, dets};
+    });
+    return {v: S(get(D, 'version', 'unknown')), units, fac: facOut};
+  }
+
+  root.DataGen = {build};
+  if (typeof module !== 'undefined') module.exports = {build};
+})(typeof self !== 'undefined' ? self : this);

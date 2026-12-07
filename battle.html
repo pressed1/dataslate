@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#7a1018">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dataslate">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="nav.css">
+<title>Dataslate · Battle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE event companion: fast, legible at arm's length, calm under pressure
+   IDEA a tournament scoreboard on an Imperial dataslate: crimson casing, gilt edges, big numbers
+   PICTURE the scoreboard itself: both players' VP huge, CP and clocks beside them, round and phase as a pip track
+   COLOUR crimson #7a1018 board, gilt #c99a2e accent, bone ink on crimson; white or near-black page
+   TYPE Cinzel for names and numbers, Inter for controls
+   LAYOUT laptop: board across the top, armies in two columns; phone: board sticky, one army at a time */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121011);--ink:light-dark(#1d1a1b,#efe9e4);--mut:light-dark(#6b6265,#a89ea0);--line:light-dark(#e3dcd8,#2d2729);--panel:light-dark(#faf7f5,#1b1718);--red:#7a1018;--red2:#9d1822;--gold:#c99a2e;--bone:#f5ecdc;--ok:light-dark(#1d7a46,#5fcf8e);--warn:light-dark(#9a5b00,#f2b44c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.cz{font-family:Cinzel,Georgia,serif;letter-spacing:-.01em}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--red);color:var(--bone);padding:14px max(4vw,16px);border-bottom:3px solid var(--gold);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.top h1{margin:0;font-size:clamp(24px,4vw,34px);line-height:1.05}
+.top nav{display:flex;gap:8px;flex-wrap:wrap}
+.tb{min-height:40px;padding:0 14px;border-radius:8px;border:1px solid color-mix(in srgb,var(--gold) 60%,transparent);background:transparent;color:var(--bone);cursor:pointer}
+.save{font-size:13px;color:#e7cfb6}
+.page{max-width:1280px;margin:0 auto;padding:20px max(4vw,16px) 48px}
+.btn{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:15px}
+.btn.pri{background:var(--red);color:var(--bone);border-color:var(--red)}
+.btn.sm{min-height:36px;padding:0 10px;font-size:14px}
+.btn.ghost{border-color:transparent;color:var(--mut)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.card h2{margin:0 0 12px;font-size:20px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mut)}
+label.f input,label.f select,textarea{height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);width:100%;color:var(--ink)}
+textarea{height:220px;padding:10px;font:14px/1.45 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+.mut{color:var(--mut);font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+@media(max-width:760px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.note{font-size:13px;color:var(--mut);margin:6px 0 0}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:10px;font-size:14px;display:flex;gap:12px;align-items:center;z-index:50;max-width:92vw}
+#toast button{background:none;border:0;color:var(--gold);font-weight:700;cursor:pointer;min-height:32px}
+</style>
+<header class="top">
+  <h1>Dataslate</h1>
+  <nav><span class="save" id="saveState"></span><button class="tb" id="navGames" type="button">Games</button><button class="tb" id="navNew" type="button">New game</button></nav>
+</header>
+<div id="toast" hidden></div>
+
+<!-- GAMES LIST -->
+<style>
+.games{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;margin-top:14px}
+.gcard{display:flex;flex-direction:column;gap:8px}
+.gscore{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-family:Cinzel,Georgia,serif;font-size:20px}
+.gscore b{font-size:30px;color:var(--red2)}
+:root[data-theme=dark] .gscore b{color:#f2c75c}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .gscore b{color:#f2c75c}}
+.empty{padding:28px;text-align:center;border:2px dashed var(--line);border-radius:12px;color:var(--mut)}
+</style>
+<section class="page" id="vGames" hidden>
+  <div class="row" style="justify-content:space-between"><h2 class="cz" style="margin:0;font-size:28px">Your games</h2><button class="btn pri" id="newGame" type="button">New game</button></div>
+  <p class="note" id="storeNote"></p>
+  <div class="games" id="gameList"></div>
+  <div class="card" style="margin-top:22px" id="housekeeping"><h2>Backups and data</h2>
+    <p class="note" style="margin:0 0 10px">Games are saved on this device. Back them up before clearing your browser or switching phones.</p>
+    <div class="row"><button class="btn" id="backup" type="button">Back up games</button><label class="btn" style="display:inline-flex;align-items:center">Restore a backup<input type="file" id="restore" accept=".json,application/json" hidden></label><a class="btn" href="index.html#data" style="display:inline-flex;align-items:center;text-decoration:none">Update datasheets</a></div>
+    <p class="note" id="dataNote"></p>
+    <p class="note">Unofficial fan-made tool, not affiliated with or endorsed by Games Workshop. Datasheets: IRONBUILT community dataset, CC BY-SA 4.0.</p></div>
+</section>
+
+<!-- SETUP -->
+<style>
+.preview{margin-top:10px;display:flex;flex-direction:column;gap:6px;max-height:380px;overflow:auto}
+.pu{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.pu.bad{border-color:var(--warn)}
+.pu select{height:36px;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:0 6px;max-width:100%}
+.pu input{width:64px;height:36px;border:1px solid var(--line);border-radius:6px;background:var(--bg);padding:0 6px}
+.ptotal{font-family:Cinzel,Georgia,serif;font-size:18px}
+</style>
+<section class="page" id="vSetup" hidden>
+  <div class="card" style="margin-bottom:16px">
+    <h2>Game details</h2>
+    <div class="row">
+      <label class="f" style="flex:2 1 220px">Event or game name<input id="gName" placeholder="Local GT, round 2"></label>
+      <label class="f" style="flex:1 1 120px">Points limit<input id="gLimit" type="number" inputmode="numeric" value="2000"></label>
+      <label class="f" style="flex:2 1 200px">Primary mission<input id="gMission" placeholder="e.g. Take and Hold"></label>
+      <label class="f" style="flex:2 1 200px">Deployment<input id="gDeploy" placeholder="e.g. Layout B"></label>
+      <label class="f" style="flex:1 1 160px">Goes first<select id="gFirst"><option value="0">Player 1</option><option value="1">Player 2</option></select></label>
+    </div>
+  </div>
+  <div class="grid2" id="setupPlayers"></div>
+  <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn" id="cancelSetup" type="button">Cancel</button><button class="btn pri" id="startGame" type="button">Start battle</button></div>
+</section>
+
+<!-- BATTLE -->
+<style>
+.board{position:sticky;top:0;z-index:20;background:var(--red);color:var(--bone);border-bottom:3px solid var(--gold);box-shadow:0 4px 12px rgba(0,0,0,.18)}
+.bin{max-width:1280px;margin:0 auto;padding:10px max(4vw,16px);display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px;align-items:center}
+.side{display:flex;flex-direction:column;gap:4px}
+.side.r{align-items:flex-end;text-align:right}
+.pname{font-family:Cinzel,Georgia,serif;font-size:clamp(15px,2.2vw,20px);display:flex;gap:8px;align-items:center;max-width:100%}
+.pname span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side.on .pname::after{content:"";width:10px;height:10px;border-radius:50%;background:#f2c75c;box-shadow:0 0 0 3px rgba(242,199,92,.3);flex:none}
+.side.r.on .pname{flex-direction:row-reverse}
+.vp{font-family:Cinzel,Georgia,serif;font-size:clamp(40px,8vw,72px);line-height:.9}
+.meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;color:#e7cfb6}
+.side.r .meta{justify-content:flex-end}
+.cp{display:inline-flex;align-items:center;gap:4px;background:rgba(0,0,0,.18);border-radius:999px;padding:2px}
+.cp button{width:34px;height:34px;border-radius:50%;border:0;background:rgba(245,236,220,.15);color:var(--bone);cursor:pointer;font-size:18px;line-height:1}
+.cp b{font-family:Cinzel,Georgia,serif;font-size:20px;min-width:2ch;text-align:center;color:#f2c75c}
+.clock{font-variant-numeric:tabular-nums;font-size:15px;color:var(--bone);background:rgba(0,0,0,.18);padding:4px 10px;border-radius:999px}
+.side.on .clock{background:#f2c75c;color:#2a1d04}
+.mid{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.round{font-family:Cinzel,Georgia,serif;font-size:15px;color:#e7cfb6;white-space:nowrap}
+.pips{display:flex;gap:4px}
+.pip{width:44px;text-align:center;font-size:11px;padding:3px 0;border-radius:4px;background:rgba(245,236,220,.12);color:#e7cfb6}
+.pip.on{background:var(--gold);color:#2a1d04;font-weight:700}
+.next{min-height:44px;padding:0 18px;border-radius:999px;border:0;background:var(--bone);color:var(--red);font-weight:700;cursor:pointer}
+.ctl{display:flex;gap:6px}
+.ctl button{min-height:32px;padding:0 10px;border-radius:999px;border:1px solid rgba(242,199,92,.6);background:transparent;color:var(--bone);cursor:pointer;font-size:13px}
+@media(max-width:700px){.bin{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 10px}.mid{grid-column:1/-1;order:-1;flex-direction:row;flex-wrap:wrap;justify-content:center}.pip{width:34px;font-size:10px}.vp{font-size:44px}}
+</style>
+<style>
+.seg{display:none;border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-bottom:12px;width:100%}
+.seg button{flex:1;min-height:44px;border:0;background:var(--bg);cursor:pointer;font-size:15px;padding:0 10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seg button[aria-pressed=true]{background:var(--red);color:var(--bone)}
+.armies{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.army{display:flex;flex-direction:column;gap:10px}
+.ah{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ah h2{margin:0;font-family:Cinzel,Georgia,serif;font-size:22px}
+@media(max-width:760px){.seg{display:flex}.armies{grid-template-columns:minmax(0,1fr)}.army{display:none}.army.show{display:flex}}
+.ucard{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.ucard.shock{border-left-color:#d77a1a}
+.ucard.dead{opacity:.5;border-left-color:var(--line)}
+.uh{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.un{font-weight:600;font-size:16px}
+.ucount{font-family:Cinzel,Georgia,serif;font-size:15px;white-space:nowrap;text-align:right}
+.ucount b{font-size:26px;color:var(--red2)}
+:root[data-theme=dark] .ucount b{color:#f2c75c}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .ucount b{color:#f2c75c}}
+.wbar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}
+.wbar i{display:block;height:100%;background:var(--red2)}
+.ub{display:flex;flex-direction:column;gap:6px}
+.warnt{color:var(--warn)}
+.tag{font-size:11px;background:var(--gold);color:#2a1d04;border-radius:4px;padding:1px 6px;font-weight:700;vertical-align:2px}
+.ud summary{cursor:pointer;font-size:14px;color:var(--mut);min-height:32px;display:flex;align-items:center}
+.wtab{display:flex;flex-direction:column;gap:4px;font-size:14px;margin-top:4px}
+.alert{background:color-mix(in srgb,var(--warn) 14%,var(--bg));border:1px solid var(--warn);border-radius:10px;padding:10px 14px;margin-bottom:12px;font-size:15px}
+.scroll{overflow-x:auto}
+table.score{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+table.score th,table.score td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+table.score thead th{color:var(--mut);font-weight:600;font-size:13px}
+table.score tr.now{background:color-mix(in srgb,var(--gold) 14%,transparent)}
+table.score tr.tot td{font-family:Cinzel,Georgia,serif;font-size:22px}
+.step{display:inline-flex;align-items:center;gap:4px}
+.step button{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-size:17px}
+.step b{min-width:2ch;display:inline-block}
+.chip{display:flex;align-items:center;gap:8px;min-height:40px;padding:4px 12px;border:1px solid var(--line);border-radius:20px;background:var(--bg);font-size:14px;cursor:pointer}
+.chip input{width:18px;height:18px;accent-color:var(--red2)}
+.log{margin:0;padding-left:22px;max-height:360px;overflow:auto;font-size:14px;display:flex;flex-direction:column;gap:4px}
+.qgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px;background:var(--red);color:var(--bone);border-radius:12px;padding:14px;border:2px solid var(--gold)}
+.qgrid .mut{color:#e7cfb6}
+.qv{font-family:Cinzel,Georgia,serif;font-size:clamp(24px,5vw,34px);line-height:1.1;white-space:nowrap}
+.endc{max-width:760px;margin:0 auto}
+.endh{font-size:clamp(30px,5vw,44px);margin:6px 0 14px;color:var(--red2)}
+.ends{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.ends .vp{font-family:Cinzel,Georgia,serif;font-size:64px;line-height:1}
+.ends .pname{font-family:Cinzel,Georgia,serif;font-size:20px}
+</style>
+<section id="vBattle" hidden>
+  <div class="board" id="board"></div>
+  <div class="page" id="battleBody"></div>
+</section>
+
+<!-- END -->
+<section class="page" id="vEnd" hidden></section>
+
+<!-- MODAL -->
+<style>
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:min(720px,100%);max-height:92vh;overflow:auto;border-radius:16px 16px 0 0;padding:18px;border-top:3px solid var(--gold)}
+@media(min-width:760px){.modal{align-items:center}.sheet{border-radius:16px;border:2px solid var(--gold)}}
+.sheet h2{margin:0 0 10px;font-size:22px}
+</style>
+<div class="modal" id="modal" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+
+<script src="datagen.js"></script>
+<script src="data.js"></script>
+<script src="engine.js"></script>
+<script src="tracker.js"></script>
+<nav class="appnav" aria-label="App sections">
+  <a href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>Home</a>
+  <a href="battle.html" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 21V4h11l-1 4 5 1v8h-9l1-4H4"/></svg>Battle</a>
+  <a href="calc.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.3" fill="currentColor"/><circle cx="15" cy="15" r="1.3" fill="currentColor"/><circle cx="15" cy="9" r="1.3" fill="currentColor"/><circle cx="9" cy="15" r="1.3" fill="currentColor"/></svg>Calculator</a>
+</nav>
+<script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
+</body>
+</html>
