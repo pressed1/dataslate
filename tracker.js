@@ -365,9 +365,12 @@ function useStrat(pi, name, cp) {
   log(`${p.name} used ${name}${cp ? ` (−${cp} CP, ${p.cp} left)` : ''}`, pi);
   save(); renderBattle(); toast(`${name}${cp ? `: −${cp} CP` : ''}`, true);
 }
+const PH_COL = ['ph-cmd', 'ph-move', 'ph-shoot', 'ph-chg', 'ph-fight'];
+function phaseDots(x) { const ps = (x.ph || []).length ? x.ph : []; return `<span class="phd" aria-label="${ps.length ? ps.map((p) => PHASES[p]).join(', ') + ' phase' : 'Other timing'}">${ps.length ? ps.map((p) => `<i class="${PH_COL[p]}" title="${PHASES[p]}"></i>`).join('') : '<i class="ph-other" title="Other timing"></i>'}</span>`; }
+const phaseKeyHTML = () => `<div class="phkey" aria-hidden="true">${PHASES.map((n, i) => `<span><i class="${PH_COL[i]}"></i>${n}</span>`).join('')}</div>`;
 function stratRow(x, pi) {
   const used = usedNow(pi).includes(x.n); const can = G.players[pi].cp >= x.cp;
-  return `<details class="strat${used ? ' used' : ''}"><summary><span class="sn">${esc(x.n)}</span>${used ? '<span class="tag">used</span>' : ''}<span class="cpb">${x.cp} CP</span></summary>
+  return `<details class="strat${used ? ' used' : ''}"><summary>${phaseDots(x)}<span class="sn">${esc(x.n)}</span>${used ? '<span class="tag">used</span>' : ''}<span class="cpb">${x.cp} CP</span></summary>
     <div class="sd"><div class="mut">${x.ty ? esc(x.ty) + ' · ' : ''}${esc(x.det)}</div>
     <p><b>When:</b> ${esc(x.w)}</p>${x.tg ? `<p><b>Target:</b> ${esc(x.tg)}</p>` : ''}${x.e ? `<p><b>Effect:</b> ${esc(x.e)}</p>` : ''}
     <button class="btn sm pri" type="button" data-strat="${pi}" data-sn="${esc(x.n)}" data-scp="${x.cp}"${can ? '' : ' disabled'}>${can ? `Use${x.cp ? ` (−${x.cp} CP)` : ''}` : `Needs ${x.cp} CP`}</button></div></details>`;
@@ -415,7 +418,7 @@ function phasePanel() {
   return `<div class="card phase"><h2>${esc(PHASES[G.phase])} phase <span class="mut">· ${esc(G.players[ap].name)}’s turn</span></h2>
     ${rem.length ? `<ul class="rem">${rem.map((r) => `<li>${r}</li>`).join('')}</ul>` : ''}
     <details class="sgroup" open><summary>Stratagems you can use now</summary><div class="grid2 sgrid">${block(ap, 'active player')}${block(1 - ap, 'opponent')}</div>
-    <p class="note">Detachment stratagems only; core stratagems aren’t in the datasheets.</p></details></div>`;
+    ${phaseKeyHTML()}<p class="note">Detachment stratagems only; core stratagems aren’t in the datasheets.</p></details></div>`;
 }
 function missionsCard() {
   if (!DATA.mis) return '';

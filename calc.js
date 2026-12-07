@@ -267,7 +267,9 @@ function renderBuffs() {
   $('abBox').innerHTML = av.ab.map((b) => chip(b, S.ab[b.i] !== false && (S.situ || !b.cd || S.ab[b.i] === true), `data-ab="${esc(b.i)}"`)).join('') || '<p class="note">No attack-boosting abilities on these datasheets.</p>';
   $('armyBox').innerHTML = av.army.map((b) => chip(b, !!S.army[b.i], `data-army="${esc(b.i)}"`)).join('') || '<p class="note">No army-rule options for this unit.</p>';
   $('auraBox').innerHTML = av.auras.map((b) => chip(b, S.auras.includes(b.i), `data-aura="${esc(b.i)}"`)).join('') || '<p class="note">No auras from other characters apply.</p>';
-  $('strat').innerHTML = opt('', 'No stratagem', !S.strat) + av.strats.map((s) => opt(s.i, `${s.n} (${s.cp || 1} CP, ${s.det})${s.cd ? ' · situational' : ''}`, s.i === S.strat)).join('');
+  const SQ = ['🟨', '🟦', '🟩', '🟧', '🟥'];
+  const phSq = (s) => { const d = (DATA.fac[S.fac]?.dets || []).find((x) => x.n === s.det); const x = d && (d.sx || []).find((y) => y.n === s.n); return x && x.ph && x.ph.length ? x.ph.map((p) => SQ[p]).join('') + ' ' : ''; };
+  $('strat').innerHTML = opt('', 'No stratagem', !S.strat) + av.strats.map((s) => opt(s.i, `${phSq(s)}${s.n} (${s.cp || 1} CP, ${s.det})${s.cd ? ' · situational' : ''}`, s.i === S.strat)).join('');
   $('enh').innerHTML = av.canEnh ? opt('', 'No enhancement', !S.enh) + av.enh.map((s) => opt(s.i, `${s.n}${s.pts ? ' (' + s.pts + ' pts)' : ''}, ${s.det}`, s.i === S.enh)).join('') : opt('', 'No eligible character (Epic Heroes can’t take them)', true);
   $('enh').disabled = !av.canEnh;
   $('situ').checked = S.situ;
