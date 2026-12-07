@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#7a1018">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dataslate">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="nav.css">
+<title>Dataslate · List Builder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* List builder: a muster roll. Sticky crimson tally (points, DP, warnings) like the tracker's board;
+   units as cards grouped by role; adding a unit is a bottom sheet with search. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121011);--ink:light-dark(#1d1a1b,#efe9e4);--mut:light-dark(#6b6265,#a89ea0);--line:light-dark(#e3dcd8,#2d2729);--panel:light-dark(#faf7f5,#1b1718);--red:#7a1018;--red2:#9d1822;--gold:#c99a2e;--bone:#f5ecdc;--ok:light-dark(#1d7a46,#5fcf8e);--warn:light-dark(#9a5b00,#f2b44c);--bad:light-dark(#b3261e,#ff8a80)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.cz{font-family:Cinzel,Georgia,serif;letter-spacing:-.01em}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.top{background:var(--red);color:var(--bone);padding:14px max(4vw,16px);border-bottom:3px solid var(--gold);display:flex;align-items:center;justify-content:space-between;gap:12px}
+.top h1{margin:0;font-size:clamp(24px,5vw,34px);line-height:1.05}
+main{max-width:900px;margin:0 auto;padding:18px max(4vw,14px) 30px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:999px;border:2px solid var(--red);background:var(--bg);color:var(--ink);font-weight:700;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn.pri{background:var(--red);color:var(--bone)}
+.btn.ghost{border-color:var(--line)}
+.btn.sm{min-height:38px;padding:0 12px;font-size:14px}
+.top .btn{border-color:var(--gold);background:transparent;color:var(--bone)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.card{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:16px;margin-top:14px}
+.card h2{margin:0 0 10px;font-size:21px}
+.f{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--mut)}
+.f input,.f select{height:46px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:0 10px;font-weight:400}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.note{color:var(--mut);font-size:14px;margin:6px 0 0}
+.empty{padding:26px;text-align:center;border:2px dashed var(--line);border-radius:12px;color:var(--mut)}
+/* saved lists */
+.lists{display:grid;gap:12px;margin-top:14px}
+.li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--panel);cursor:pointer;text-align:left;width:100%}
+.li h3{margin:0;font-size:20px}
+.li .pts{font-family:Cinzel,Georgia,serif;font-size:22px;grid-row:span 2}
+.li .mut{color:var(--mut);font-size:14px}
+/* tally */
+.tally{position:sticky;top:0;z-index:20;background:var(--red);color:var(--bone);border-bottom:3px solid var(--gold);padding:10px max(4vw,14px)}
+.tin{max-width:900px;margin:0 auto;display:flex;align-items:center;gap:10px 18px;flex-wrap:wrap}
+.tally .big{font-family:Cinzel,Georgia,serif;font-size:30px;line-height:1}
+.tally .big small{font-size:16px;color:#e7cfb6}
+.tally .big.over{color:#ffb4a8}
+.meter{flex:1 1 140px;height:8px;border-radius:999px;background:rgba(0,0,0,.3);overflow:hidden}
+.meter i{display:block;height:100%;background:#f2c75c}
+.meter i.over{background:#ff8a80}
+.tally .chip{font-size:13px;color:#e7cfb6}
+.tally .chip b{color:var(--bone)}
+.tally .back{color:#f2c75c;text-decoration:none;font-weight:700;min-height:40px;display:inline-flex;align-items:center;background:none;border:0;cursor:pointer;padding:0}
+/* detachments */
+.dets{display:flex;flex-wrap:wrap;gap:8px}
+.det{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--bg);cursor:pointer;font-size:15px}
+.det input{width:18px;height:18px;accent-color:var(--red2)}
+.det.on{border-color:var(--red2);background:light-dark(#fbeef0,#2a1417)}
+.det .dp{font-size:12px;font-weight:700;color:var(--mut)}
+/* warnings */
+.warns{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.warns li{padding:8px 12px;border-radius:8px;border-left:4px solid var(--warn);background:var(--bg);font-size:14px}
+.warns li.bad{border-color:var(--bad)}
+.ok{color:var(--ok);font-weight:600}
+/* units */
+.grp{margin:20px 0 6px;font:700 12px Inter,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
+.u{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:12px 14px;margin-top:8px}
+.u.led{margin-left:18px;border-left:3px solid var(--gold)}
+.uh{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:start}
+.uh .n{font-weight:700;font-size:17px;line-height:1.3}
+.uh .p{font-family:Cinzel,Georgia,serif;font-size:20px;white-space:nowrap}
+.uh .sub{color:var(--mut);font-size:13px;grid-column:1/-1}
+.tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:999px;background:var(--gold);color:#2a1a00;margin-left:6px;vertical-align:2px}
+.uc{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-top:10px}
+.uc .f select,.uc .f input{height:42px}
+.ua{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.chk{display:inline-flex;align-items:center;gap:8px;min-height:42px;font-size:15px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--red2)}
+/* add sheet */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:min(720px,100%);height:min(88vh,760px);display:flex;flex-direction:column;border-radius:16px 16px 0 0;border-top:3px solid var(--gold)}
+@media(min-width:760px){.modal{align-items:center}.sheet{border-radius:16px;border:2px solid var(--gold)}}
+.sh{padding:16px 16px 10px;border-bottom:1px solid var(--line)}
+.sh h2{margin:0 0 10px;font-size:22px}
+.sh input{width:100%;height:46px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:0 12px}
+.filt{display:flex;gap:6px;margin-top:10px;overflow-x:auto}
+.filt button{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg);font-size:14px;cursor:pointer;white-space:nowrap}
+.filt button[aria-pressed=true]{background:var(--red);color:var(--bone);border-color:var(--red)}
+.pick{flex:1;overflow:auto;padding:6px 10px 16px}
+.pk{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;width:100%;text-align:left;padding:12px 8px;border:0;border-bottom:1px solid var(--line);background:none;cursor:pointer;align-items:center}
+.pk b{font-weight:600}
+.pk span{font-family:Cinzel,Georgia,serif;white-space:nowrap}
+.pk small{grid-column:1/-1;color:var(--mut);font-size:13px}
+.toast{position:fixed;left:50%;bottom:calc(76px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#1d1a1b;color:#fff;padding:10px 16px;border-radius:999px;z-index:70;font-size:15px}
+textarea.out{width:100%;min-height:220px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:10px;font:13px/1.45 ui-monospace,monospace}
+</style>
+</head>
+<body>
+<div id="loading" style="padding:20px"></div>
+
+<section id="vLists" hidden>
+  <header class="top"><h1>List Builder</h1><button class="btn" id="newList" type="button">New list</button></header>
+  <main>
+    <div class="lists" id="lists"></div>
+    <div class="card"><h2>Backups</h2>
+      <p class="note" style="margin:0 0 10px">Lists are saved on this device. Back them up before clearing your browser or switching phones.</p>
+      <div class="row"><button class="btn sm" id="bk" type="button">Back up lists</button><label class="btn sm">Restore lists<input type="file" id="rs" accept=".json,application/json" hidden></label></div>
+    </div>
+  </main>
+</section>
+
+<section id="vEdit" hidden>
+  <div class="tally"><div class="tin" id="tally"></div></div>
+  <main>
+    <div class="card"><h2>Army</h2>
+      <div class="grid">
+        <label class="f">List name<input id="lName" placeholder="e.g. Custodes for the GT" autocomplete="off"></label>
+        <label class="f">Faction<select id="lFac"></select></label>
+        <label class="f" id="chWrap">Chapter<select id="lCh"></select></label>
+        <label class="f">Battle size<select id="lLim"><option value="1000">Incursion · 1000</option><option value="2000">Strike Force · 2000</option><option value="3000">Onslaught · 3000</option></select></label>
+      </div>
+      <h3 style="margin:16px 0 8px;font-size:17px">Detachments <span class="note" id="dpNote" style="font-family:Inter,sans-serif"></span></h3>
+      <div class="dets" id="dets"></div>
+    </div>
+    <div class="card" id="warnCard"><h2>Checks</h2><ul class="warns" id="warns"></ul></div>
+    <div class="row" style="justify-content:space-between;margin-top:20px"><h2 class="cz" style="margin:0;font-size:24px">Units</h2><button class="btn pri" id="addUnit" type="button">Add unit</button></div>
+    <div id="units"></div>
+    <div class="card"><h2>Use this list</h2>
+      <div class="row"><button class="btn pri" id="play" type="button">Start a game with it</button><button class="btn" id="copy" type="button">Copy as text</button><button class="btn ghost" id="dup" type="button">Duplicate</button><button class="btn ghost" id="del" type="button">Delete</button></div>
+      <p class="note">The text copies in the Warhammer app style, so you can paste it to an opponent or an event.</p>
+      <textarea class="out" id="outTxt" readonly hidden aria-label="List as text"></textarea>
+    </div>
+  </main>
+</section>
+
+<div class="modal" id="modal" hidden><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="addH">
+  <div class="sh"><div class="row" style="justify-content:space-between"><h2 id="addH" style="margin:0">Add a unit</h2><button class="btn ghost sm" id="closeAdd" type="button">Done</button></div>
+    <input id="q" type="search" placeholder="Search datasheets" autocomplete="off" style="margin-top:10px">
+    <div class="filt" id="filt"></div></div>
+  <div class="pick" id="pick"></div>
+</div></div>
+<div class="toast" id="toast" hidden></div>
+
+<nav class="appnav" aria-label="App sections">
+  <a href="index.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg>Home</a>
+  <a href="builder.html" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M7 3.5h10a1.5 1.5 0 0 1 1.5 1.5v15a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 20V5A1.5 1.5 0 0 1 7 3.5Z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>Lists</a>
+  <a href="battle.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 21V4h11l-1 4 5 1v8h-9l1-4H4"/></svg>Battle</a>
+  <a href="calc.html"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.3" fill="currentColor"/><circle cx="15" cy="15" r="1.3" fill="currentColor"/><circle cx="15" cy="9" r="1.3" fill="currentColor"/><circle cx="9" cy="15" r="1.3" fill="currentColor"/></svg>Calculator</a>
+</nav>
+<script src="datagen.js"></script>
+<script src="data.js"></script>
+<script src="lists.js"></script>
+<script src="builder.js"></script>
+<script>if('serviceWorker' in navigator){addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));}</script>
+</body>
+</html>

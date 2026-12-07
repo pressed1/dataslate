@@ -15,6 +15,8 @@ You can also load a converted datasheet file instead.
 - **Battle**: import both army lists as text (Warhammer app or New Recruit export), then track
   rounds, phases, turns, command points, primary/secondary victory points, a chess clock,
   unit wounds, battle-shock and destroyed units, with a game log, undo, and saved games.
+- **List Builder**: build lists by faction, chapter, detachments (3 DP), unit sizes, leaders and
+  enhancements, with points and legality checks; copy as text or start a game with it.
 - **Calculator**: every datasheet as attacker or target, attached leaders, wargear options,
   detachments (3 DP), one stratagem, enhancements, army rules and auras, with 20,000 simulated
   rolls per result. "Damage check" in the tracker can open a matchup straight in the calculator.

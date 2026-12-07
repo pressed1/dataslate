@@ -1,5 +1,5 @@
 {
-  "name": "Dataslate: battle tracker and damage calculator",
+  "name": "Dataslate: calculator, list builder and battle tracker",
   "short_name": "Dataslate",
   "description": "Unofficial fan-made battle tracker and damage calculator for 11th-edition wargames. Bring your own datasheet file.",
   "start_url": "./index.html",

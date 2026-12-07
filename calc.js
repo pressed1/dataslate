@@ -9,7 +9,7 @@ let DATA = null, byFac = {}, last = null;
 
 const S = {
   fac: 'Imperial Knights', unit: 'Knight Gallant', leader: '', phase: 'fight',
-  lines: {}, opts: {}, off: {},
+  lines: {}, opts: {}, off: {}, on: {},
   dets: [], army: {}, auras: [], ab: {}, strat: '', enh: '', situ: false,
   tfac: 'Adeptus Astartes', tunit: "Lion El'Jonson", t: null,
   sit: {half: true, charged: true, stat: true}
@@ -72,28 +72,37 @@ function phaseLines(buffs) {
     u.L.forEach((l, li) => {
       for (const s of lineSlots(u, li)) {
         if (!s.c) continue;
+        const sig = u.n + '|' + li + '|' + s.w.slice().sort((a, b) => a - b).join('.');
         const ws = s.w.map((i) => ({i, rec: u.w[i]})).filter((x) => x.rec);
         const prof = (x) => { const p = E.baseProfile(x.rec, tk); applyBuffs(p, buffs, role, t); return p; };
         const score = (x) => E.ev(prof(x), t, S.sit);
-        let chosen = [];
+        const best = (g) => g.reduce((a, b) => (score(b) > score(a) ? b : a));
+        // every profile is listed; profiles in one group are alternatives (a model uses one of them)
+        const groups = [];
         if (S.phase === 'fight') {
           const melee = ws.filter((x) => x.rec.m === 1);
           const main = melee.filter((x) => !/extra/i.test(x.rec.kw)), extra = melee.filter((x) => /extra/i.test(x.rec.kw));
-          if (main.length) chosen.push(main.reduce((a, b) => (score(b) > score(a) ? b : a)));
-          chosen = chosen.concat(extra);
+          if (main.length) groups.push({gk: 'M|' + sig, xs: main, def: [best(main)]});
+          for (const x of extra) groups.push({gk: 'X|' + sig + '|' + x.i, xs: [x], def: [x]});
         } else {
           const ranged = ws.filter((x) => x.rec.m === 0);
-          const groups = {}; for (const x of ranged) (groups[x.rec.n.split(/ [-–] /)[0]] ||= []).push(x);
-          const sel = Object.values(groups).map((g) => g.reduce((a, b) => (score(b) > score(a) ? b : a)));
-          if (mono) chosen = sel; else {
-            const pis = sel.filter((x) => /pistol/i.test(x.rec.kw) || /pistol/i.test(x.rec.n)), non = sel.filter((x) => !pis.includes(x));
-            const sum = (a) => a.reduce((z, x) => z + score(x), 0);
-            chosen = non.length && sum(non) >= sum(pis) ? non : pis;
+          const byName = {}; for (const x of ranged) (byName[x.rec.n.split(/ [-–] /)[0]] ||= []).push(x);
+          const gs = Object.entries(byName).map(([b, xs]) => ({gk: 'R|' + sig + '|' + b, xs, top: best(xs)}));
+          let on = gs;
+          if (!mono) {
+            const isP = (g) => /pistol/i.test(g.top.rec.kw) || /pistol/i.test(g.top.rec.n);
+            const pis = gs.filter(isP), non = gs.filter((g) => !isP(g));
+            const sum = (a) => a.reduce((z, g) => z + score(g.top), 0);
+            on = non.length && sum(non) >= sum(pis) ? non : pis;
           }
+          for (const g of gs) groups.push({gk: g.gk, xs: g.xs, def: on.includes(g) ? [g.top] : []});
         }
-        for (const x of chosen) {
-          const key = u.n + '|' + x.i;
-          out.push({key, unit: u.n, role, name: x.rec.n, rec: x.rec, count: s.c, p: prof(x), off: !!S.off[key]});
+        for (const g of groups) {
+          const pick = S.on[g.gk];
+          for (const x of g.xs) {
+            const active = pick === undefined ? g.def.includes(x) : pick === String(x.i);
+            out.push({key: g.gk + '#' + x.i, gk: g.gk, wi: x.i, alts: g.xs.length, unit: u.n, role, name: x.rec.n, rec: x.rec, count: s.c, p: prof(x), off: !active});
+          }
         }
       }
     });
@@ -285,7 +294,7 @@ function run() {
   timer = setTimeout(() => {
     const av = available(); const buffs = activeBuffs(av); const t = tgt();
     const lines = phaseLines(buffs);
-    $('wlist').innerHTML = lines.length ? lines.map((l) => `<label class="wl${l.off ? ' off' : ''}"><input type="checkbox" data-off="${esc(l.key)}"${l.off ? '' : ' checked'}><span><b>${l.count}×</b> ${esc(l.name)}</span><span class="mut">A${esc(l.rec.A)} ${l.rec.k ? l.rec.k + '+' : 'auto'} S${esc(l.rec.S)} AP${esc(l.rec.AP)} D${esc(l.rec.D)}${l.rec.kw ? ' · ' + esc(l.rec.kw) : ''}</span></label>`).join('') : `<p class="note">No ${S.phase === 'fight' ? 'melee' : 'ranged'} weapons in this loadout.</p>`;
+    $('wlist').innerHTML = lines.length ? lines.map((l, j) => `${l.alts > 1 && (j === 0 || lines[j - 1].gk !== l.gk) ? `<p class="altn">${l.alts} profiles, pick one (or none)</p>` : ''}<label class="wl${l.off ? ' off' : ''}${l.alts > 1 ? ' alt' : ''}"><input type="checkbox" data-gk="${esc(l.gk)}" data-wi="${l.wi}"${l.off ? '' : ' checked'}><span><b>${l.count}×</b> ${esc(l.name)}</span><span class="mut">A${esc(l.rec.A)} ${l.rec.k ? l.rec.k + '+' : 'auto'} S${esc(l.rec.S)} AP${esc(l.rec.AP)} D${esc(l.rec.D)}${l.rec.kw ? ' · ' + esc(l.rec.kw) : ''}</span></label>`).join('') : `<p class="note">No ${S.phase === 'fight' ? 'melee' : 'ranged'} weapons in this loadout.</p>`;
     const r = E.simulate(lines.filter((l) => !l.off).map((l) => ({p: l.p, count: l.count})), t, S.sit, TRIALS);
     last = Object.assign(r, {buffs});
     show(r);
@@ -330,7 +339,7 @@ function bind() {
     if ('cnt' in el.dataset) S.lines[k] = Math.max(+el.min, Math.min(+el.max, +el.value || 0)); else S.opts[k + '|' + el.dataset.gi] = +el.value;
     renderLoadout(); run();
   });
-  $('wlist').addEventListener('change', (e) => { const k = e.target.dataset.off; if (k) { S.off[k] = !e.target.checked; run(); } });
+  $('wlist').addEventListener('change', (e) => { const g = e.target.dataset.gk; if (g) { S.on[g] = e.target.checked ? e.target.dataset.wi : ''; run(); } });
   $('buffs').addEventListener('change', (e) => {
     const d = e.target.dataset;
     if (d.det) { S.dets = e.target.checked ? S.dets.concat(d.det) : S.dets.filter((x) => x !== d.det); S.strat = ''; S.enh = ''; }
@@ -376,7 +385,7 @@ async function load() {
   try { const s = JSON.parse(localStorage.getItem('wh40k-calc2') || 'null'); if (s && findUnit(s.fac, s.unit)) Object.assign(S, s); } catch (e) {}
   let ho = null; try { ho = JSON.parse(localStorage.getItem('dataslate-handoff') || 'null'); localStorage.removeItem('dataslate-handoff'); } catch (e) {}
   if (ho && findUnit(ho.fac, ho.unit)) {
-    Object.assign(S, {fac: ho.fac, unit: ho.unit, leader: ho.leader || '', phase: ho.phase === 'fight' ? 'fight' : 'shoot', dets: [], army: {}, auras: [], strat: '', enh: '', lines: {}, opts: {}, off: {}});
+    Object.assign(S, {fac: ho.fac, unit: ho.unit, leader: ho.leader || '', phase: ho.phase === 'fight' ? 'fight' : 'shoot', dets: [], army: {}, auras: [], strat: '', enh: '', lines: {}, opts: {}, off: {}, on: {}});
     const u = findUnit(ho.fac, ho.unit); if (u && ho.models && u.L.length === 1) S.lines[u.n + '|0'] = Math.max(u.L[0].mn, Math.min(u.L[0].mx, ho.models));
     const F = DATA.fac[ho.fac]; if (F && ho.detachment) S.dets = F.dets.filter((d) => ho.detachment.split('+').some((x) => x.trim() === d.n)).map((d) => d.n);
     const tu = findUnit(ho.tfac, ho.tunit); if (tu) { S.tfac = ho.tfac; S.tunit = ho.tunit; S.t = targetFromUnit(tu); if (ho.tmodels) S.t.N = ho.tmodels; }

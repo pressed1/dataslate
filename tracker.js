@@ -90,9 +90,11 @@ function parseList(text) {
   const det = fac ? detectDetachment(lines, fac) : '';
   const units = []; let cur = null;
   const ptsRe = /[\(\[]\s*([\d,]+)\s*(?:points|pts|pt)\s*[\)\]]|[\s:]([\d,]+)\s*(?:points|pts)\s*$/i;
+  let first = true;
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line) continue;
+    const isFirst = first; first = false;
     const indented = /^\s{2,}|^\s*[•◦\-\*·]/.test(rawLine) || /^[•◦\-\*·]/.test(line);
     const clean = line.replace(/^[•◦\-\*·+]+\s*/, '');
     const pm = clean.match(ptsRe);
@@ -106,6 +108,7 @@ function parseList(text) {
       if (u && u.n && norm(name) !== norm(fac) && pts < 3000) {
         cur = {name: u.n, typed: name, fac: u.f, pts, models: mult ? +mult[1] : null, enh: '', warlord: false, gear: [], childCount: 0};
         units.push(cur);
+      } else if (!u && isFirst) { cur = null;
       } else if (!u && pts < 1000 && name.length > 2 && !/army|roster|list|points|strike force/i.test(name)) {
         cur = {name: '', typed: name, fac, pts, models: null, enh: '', warlord: false, gear: [], childCount: 0};
         units.push(cur);
@@ -168,6 +171,15 @@ function makeUnit(u) {
   return {id: uidGen(), name: u.name || u.typed || 'Unit', ds: u.name || '', fac: u.fac || '', pts: +u.pts || 0, models, W, left: models * W,
     enh: u.enh || '', warlord: !!u.warlord, shock: false, dead: false, attach: '', gear: u.gear || []};
 }
+function applyList(p, list) {
+  const X = window.Lists; if (!X || !list) return 0;
+  p.faction = list.fac; p.detachment = list.dets.join(' + '); p.listText = X.toText(DATA, list);
+  const ids = {};
+  p.units = list.units.map((e) => { const u = makeUnit({name: e.n, fac: list.fac, pts: X.entryPts(DATA, list, e), models: X.entryModels(DATA, list, e), enh: e.enh, warlord: e.warlord}); ids[e.id] = u.id; return u; });
+  list.units.forEach((e, i) => { if (e.lead && ids[e.lead]) p.units[i].attach = ids[e.lead]; });
+  if (list.name && /^Player \d$/.test(p.name)) p.name = list.name;
+  return p.units.length;
+}
 const activeP = () => (G.half === 0 ? G.first : 1 - G.first);
 function alive(u) { return u.dead ? 0 : Math.ceil(Math.max(0, u.left) / u.W); }
 function belowHalf(u) { if (u.dead) return false; return u.models === 1 ? u.left * 2 <= u.W && u.left < u.W : alive(u) * 2 < u.models; }
@@ -204,6 +216,7 @@ function renderSetup() {
   show('vSetup'); stopTick();
   $('gName').value = G.name; $('gLimit').value = G.limit; $('gMission').value = G.mission; $('gDeploy').value = G.deploy; $('gFirst').value = String(G.first);
   $('gFirst').innerHTML = G.players.map((p, i) => `<option value="${i}"${i === G.first ? ' selected' : ''}>${esc(p.name)}</option>`).join('');
+  const savedLists = window.Lists ? window.Lists.all() : [];
   $('setupPlayers').innerHTML = G.players.map((p, i) => {
     const facs = Object.keys(byFac).sort();
     const total = p.units.reduce((z, u) => z + (+u.pts || 0), 0);
@@ -218,6 +231,7 @@ function renderSetup() {
       <label class="f" style="flex:1 1 180px">Faction<select data-pfac="${i}"><option value="">Pick or import…</option>${facs.map((f) => `<option${f === p.faction ? ' selected' : ''}>${esc(f)}</option>`).join('')}</select></label></div>
       <label class="f" style="margin-top:10px">Detachment<input data-pdet="${i}" value="${esc(p.detachment)}" placeholder="Filled in from the list"></label>
       <label class="f" style="margin-top:10px">Army list<textarea data-plist="${i}" placeholder="Paste the text export from the Warhammer app, New Recruit or another list builder">${esc(p.listText)}</textarea></label>
+      ${savedLists.length ? `<label class="f" style="margin-top:10px">Use a saved list<select data-saved="${i}"><option value="">Pick one of your lists…</option>${savedLists.map((l) => `<option value="${esc(l.id)}">${esc(l.name || 'Untitled list')} · ${esc(l.fac)}</option>`).join('')}</select></label>` : ''}
       <div class="row" style="margin-top:8px"><button class="btn pri sm" data-import="${i}" type="button">Import list</button>${sample ? `<button class="btn sm" data-claude="${i}" type="button">Read it with Claude</button>` : ''}
       <select class="btn sm" data-add="${i}" aria-label="Add a unit by hand"><option value="">Add a unit…</option>${(byFac[p.faction] || []).slice().sort((x, y) => x.n.localeCompare(y.n)).map((d) => `<option>${esc(d.n)}</option>`).join('')}</select></div>
       <p class="note" data-pmsg="${i}"></p>
@@ -436,6 +450,7 @@ function bind() {
     if (t.dataset.pfac !== undefined) { G.players[+t.dataset.pfac].faction = t.value; save(); renderSetup(); }
     if (t.dataset.models) { const [i, ui] = t.dataset.models.split(':').map(Number); const u = G.players[i].units[ui]; u.models = Math.max(1, +t.value || 1); u.left = u.models * u.W; save(); }
     if (t.dataset.match) { const [i, ui] = t.dataset.match.split(':').map(Number); const u = G.players[i].units[ui]; const d = ds(G.players[i].faction, t.value); if (d) { Object.assign(u, {ds: d.n, name: d.n, fac: d.f, W: dsW(d)}); u.left = u.models * u.W; } save(); renderSetup(); }
+    if (t.dataset.saved) { const i = +t.dataset.saved; const n = applyList(G.players[i], window.Lists.get(t.value)); save(); renderSetup(); const m = document.querySelector(`[data-pmsg="${i}"]`); if (m) m.textContent = `Loaded ${n} units from your list.`; }
     if (t.dataset.add) { const i = +t.dataset.add; const d = ds(G.players[i].faction, t.value); if (d) { const m = minModels(d); G.players[i].units.push(makeUnit({name: d.n, fac: d.f, models: m, pts: d.p?.[0]?.[1] || 0})); save(); renderSetup(); } }
   });
   $('setupPlayers').addEventListener('click', async (e) => {
@@ -516,6 +531,9 @@ async function boot() {
   for (const u of DATA.units) { (byFac[u.f] ||= []).push(u); if (!byName.has(norm(u.n))) byName.set(norm(u.n), u); }
   bind();
   await loadGames(); renderGames();
+  let ng = null; try { ng = localStorage.getItem('dataslate-newgame'); localStorage.removeItem('dataslate-newgame'); } catch (e) {}
+  const nl = ng && window.Lists ? window.Lists.get(ng) : null;
+  if (nl) { G = newGame(); games[G.id] = G; undoStack = []; G.limit = nl.limit; applyList(G.players[0], nl); G.name = nl.name || ''; save(); renderSetup(); const m = document.querySelector('[data-pmsg="0"]'); if (m) m.textContent = `Loaded ${G.players[0].units.length} units from your list. Add your opponent’s list, then start.`; }
   // capabilities light up later
   (async () => {
     try {
