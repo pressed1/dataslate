@@ -174,6 +174,7 @@ function renderSetup() {
       <div class="row" style="justify-content:space-between;margin-top:10px"><span class="ptotal">${total} pts</span><span class="mut">${p.units.length} units${total > G.limit ? ' · over the limit' : ''}</span></div>
       <div class="preview">${pv || '<p class="note">No units yet.</p>'}</div></div>`;
   }).join('');
+  renderChecklist();
 }
 
 /* ---------------- battle ---------------- */
@@ -579,7 +580,48 @@ function openMap() {
     for (let i = 0; i < urls.length; i += 4) { await Promise.all(urls.slice(i, i + 4).map((u) => fetch(u).then((r) => { if (!r.ok) bad++; }).catch(() => { bad++; }))); done = Math.min(urls.length, i + 4); $('mMsg').textContent = `Saving ${done} of ${urls.length}…`; }
     $('mMsg').textContent = bad ? `Saved ${urls.length - bad} of ${urls.length}; ${bad} failed. Try again with a better connection.` : `All ${urls.length} maps saved for offline.`; $('mSave').disabled = false;
   };
-  $('mClose').onclick = () => { $('modal').hidden = true; };
+  $('mClose').onclick = () => { $('modal').hidden = true; if (!$('vSetup').hidden) renderSetup(); };
+}
+
+
+/* ---------------- pre-game checklist ---------------- */
+function crOf(u) { const d = u.ds ? ds(u.fac, u.ds) : null; return (d && d.cr) || []; }
+const hasCr = (u, re) => crOf(u).some((r) => re.test(r));
+const isTransport = (u) => { const d = u.ds ? ds(u.fac, u.ds) : null; return !!d && d.kw.some((k) => /^transport$/i.test(k)); };
+function checklistItems() {
+  const items = []; const add = (k, html, ok) => items.push({k, html, ok});
+  const names = (arr) => esc(arr.map((u) => u.name).join(', '));
+  if (DATA.mis) {
+    const a = G.players[0].disp, b = G.players[1].disp;
+    add('disp', a && b ? `Primary missions: ${esc(G.players[0].name)} <b>${esc((primaryFor(0) || {}).mission || a)}</b>, ${esc(G.players[1].name)} <b>${esc((primaryFor(1) || {}).mission || b)}</b>` : 'Pick both players’ primary dispositions (in each player’s card below)', !!(a && b));
+    add('sec', `Secondaries: ${G.players.map((p) => `${esc(p.name)} ${secState(p).mode}`).join(', ')}${G.players.some((p) => secState(p).mode === 'fixed') ? '. Choose fixed cards once the game starts' : ''}`);
+  }
+  if (DATA.maps) add('map', `Set up terrain and objectives for <b>layout ${esc(G.layout || 'A')}</b> <button class="btn sm" type="button" data-clmap>View map</button>`);
+  add('first', `Who goes first: <b>${esc(G.players[G.first].name)}</b>`);
+  G.players.forEach((p, i) => {
+    const us = p.units.filter((u) => !u.dead); if (!us.length) return;
+    const P = `<b>${esc(p.name)}</b>`;
+    const wl = us.find((u) => u.warlord); add(`wl${i}`, wl ? `${P} Warlord: ${esc(wl.name)}` : `${P}: no Warlord marked`, !!wl);
+    const att = us.filter((u) => u.attach).map((u) => `${esc(u.name)} → ${esc((us.find((x) => x.id === u.attach) || {}).name || '?')}`);
+    if (att.length) add(`att${i}`, `${P} leaders attached: ${att.join('; ')}`);
+    const enh = us.filter((u) => u.enh); if (enh.length) add(`enh${i}`, `${P} enhancements and upgrades: ${enh.map((u) => `${esc(u.enh)} (${esc(u.name)})`).join('; ')}`);
+    const ds_ = us.filter((u) => hasCr(u, /^deep strike/i)); if (ds_.length) add(`ds${i}`, `${P} decide which units start in reserves. Deep Strike: ${names(ds_)}`);
+    const tr = us.filter(isTransport); if (tr.length) add(`tr${i}`, `${P} decide who starts embarked in: ${names(tr)}`);
+    const inf = us.filter((u) => hasCr(u, /^infiltrators/i)); if (inf.length) add(`inf${i}`, `${P} Infiltrators deploy forward: ${names(inf)}`);
+    const sc = us.filter((u) => hasCr(u, /^scouts/i)); if (sc.length) add(`sc${i}`, `${P} Scouts moves before the first turn: ${esc(sc.map((u) => `${u.name} (${crOf(u).find((r) => /^scouts/i.test(r))})`).join(', '))}`);
+    const know = [['Lone Operative', /^lone operative/i], ['Stealth', /^stealth/i], ['Fights First', /^fights first/i]].map(([l, re]) => [l, us.filter((u) => hasCr(u, re))]).filter(([, x]) => x.length);
+    if (know.length) add(`know${i}`, `${P} good to know: ${know.map(([l, x]) => `${l}: ${names(x)}`).join(' · ')}`);
+    const pre = stratsFor(p).filter((x) => !(x.ph || []).length); if (pre.length) add(`pre${i}`, `${P} stratagems used outside the normal phases: ${esc(pre.map((x) => `${x.n} (${x.cp} CP)`).join(', '))}`);
+  });
+  return items;
+}
+function renderChecklist() {
+  const box = $('checklist'); if (!box) return;
+  const items = checklistItems(); G.check = G.check || {};
+  const done = items.filter((x) => G.check[x.k]).length;
+  box.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Pre-game checklist</h2><span class="mut">${done} of ${items.length} done</span></div>
+    <ul class="clist">${items.map((x) => `<li class="${G.check[x.k] ? 'done' : ''}${x.ok === false ? ' warn' : ''}"><label><input type="checkbox" data-ck="${esc(x.k)}"${G.check[x.k] ? ' checked' : ''}><span>${x.html}</span></label></li>`).join('')}</ul>
+    <p class="note">Built from both armies. Tick things off as you set up; the game starts whenever you tap Start battle.</p></div>`;
 }
 
 /* ---------------- tick ---------------- */
@@ -616,7 +658,10 @@ function bind() {
   $('gLimit').addEventListener('input', (e) => { G.limit = +e.target.value || 0; save(); });
   $('gFirst').addEventListener('change', (e) => { G.first = +e.target.value; save(); });
   $('gMe').addEventListener('change', (e) => { G.me = +e.target.value; save(); });
-  $('gLayout').addEventListener('change', (e) => { G.layout = e.target.value; save(); });
+  $('gLayout').addEventListener('change', (e) => { G.layout = e.target.value; save(); renderChecklist(); });
+  $('gFirst').addEventListener('change', () => renderChecklist());
+  $('checklist').addEventListener('change', (e) => { const k = e.target.dataset.ck; if (!k) return; G.check = G.check || {}; G.check[k] = e.target.checked; save(); renderChecklist(); });
+  $('checklist').addEventListener('click', (e) => { if (e.target.closest('[data-clmap]')) { e.preventDefault(); openMap(); } });
   $('setupMap').onclick = () => openMap();
   $('gEvent').addEventListener('change', (e) => {
     if (e.target.value === '__new') { const ev = newEventPrompt(); G.eventId = ev ? ev.id : (G.eventId || ''); renderEventPick(); }
@@ -639,8 +684,8 @@ function bind() {
   });
   $('setupPlayers').addEventListener('change', (e) => {
     const t = e.target;
-    if (t.dataset.pdisp !== undefined) { G.players[+t.dataset.pdisp].disp = t.value; save(); return; }
-    if (t.dataset.psm !== undefined) { secState(G.players[+t.dataset.psm]).mode = t.value; save(); return; }
+    if (t.dataset.pdisp !== undefined) { G.players[+t.dataset.pdisp].disp = t.value; save(); renderChecklist(); return; }
+    if (t.dataset.psm !== undefined) { secState(G.players[+t.dataset.psm]).mode = t.value; save(); renderChecklist(); return; }
     if (t.dataset.pfac !== undefined) { G.players[+t.dataset.pfac].faction = t.value; save(); renderSetup(); }
     if (t.dataset.models) { const [i, ui] = t.dataset.models.split(':').map(Number); const u = G.players[i].units[ui]; u.models = Math.max(1, +t.value || 1); u.left = u.models * u.W; save(); }
     if (t.dataset.match) { const [i, ui] = t.dataset.match.split(':').map(Number); const u = G.players[i].units[ui]; const d = ds(G.players[i].faction, t.value); if (d) { Object.assign(u, {ds: d.n, name: d.n, fac: d.f, W: dsW(d)}); u.left = u.models * u.W; } save(); renderSetup(); }

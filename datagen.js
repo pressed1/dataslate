@@ -242,7 +242,7 @@
 
 
   /* ---- leader -> bodyguard links: lt = [[faction, unit name], ...] ---- */
-  const FMT = 5;
+  const FMT = 6;
   const words = (s) => String(s).toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean)
     .map((w) => w.replace(/men$/, 'man').replace(/(?<=..)(es|s)$/, ''));
   function nameMatch(target, name) {
@@ -339,6 +339,8 @@
         const pts = [...or(get(u, 'ptsTiers'), [])].sort((a, b) => a[0] - b[0]);
         const urec = {f: fac, n: u.name, kw: kws, st: get(u, 'stats', {}), df: defense(u), L: lines, w: wtab, ld: leads, p: pts, ab: abl,
           epic: +kws.includes('Epic Hero'), ch: +kws.includes('Character')};
+        const cr = (or(get(u, 'coreRules', []), []) || []).map((r) => (S(get(r, 'name', '')) + (T(get(r, 'value')) && !/save|feel no pain/i.test(S(get(r, 'name', ''))) ? ' ' + S(get(r, 'value')) : '')).trim()).filter((n) => n && !/^(invulnerable save|feel no pain|leader|damaged)/i.test(n));
+        if (cr.length) urec.cr = cr;
         const pc = get(u, 'ptsCopies');
         if (Array.isArray(pc) && pc.length > 1) urec.pc = pc.map((c) => ({to: c.to || 0, t: [...(c.t || [])].sort((a, b) => a[0] - b[0])}));
         units.push(urec);

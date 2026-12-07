@@ -62,6 +62,9 @@ input:focus-visible,select:focus-visible,button:focus-visible,textarea:focus-vis
 .mapwrap{flex:1;min-height:300px;overflow:auto;margin-top:10px;border:1px solid var(--line);border-radius:8px;background:#222;-webkit-overflow-scrolling:touch;text-align:center}
 .mapwrap img{display:block;width:100%;height:auto;margin:0 auto;cursor:zoom-in}.mapwrap img.z{width:220%;max-width:none;cursor:zoom-out}
 .seg.lay{display:flex;margin:0}
+.clist{list-style:none;margin:10px 0 0;padding:0}.clist li{border-top:1px solid var(--line)}.clist label{display:flex;gap:12px;align-items:flex-start;padding:10px 2px;cursor:pointer;line-height:1.4}
+.clist input{width:22px;height:22px;flex:none;margin-top:1px;accent-color:var(--red2)}.clist li.done span{color:var(--mut);text-decoration:line-through}.clist li.warn:not(.done) span{color:var(--warn)}
+.clist .btn{margin-left:6px;vertical-align:middle}
 .res{display:inline-block;min-width:22px;text-align:center;font-weight:700;font-size:12px;border-radius:4px;padding:1px 5px;color:#fff}.res.rW{background:#1d7a46}.res.rL{background:#b3261e}.res.rD{background:#6b6265}
 </style>
 </head>
@@ -144,6 +147,7 @@ textarea{height:220px;padding:10px;font:14px/1.45 ui-monospace,Menlo,Consolas,mo
     </div>
   </div>
   <div class="grid2" id="setupPlayers"></div>
+  <div id="checklist" style="margin-top:16px"></div>
   <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn" id="cancelSetup" type="button">Cancel</button><button class="btn pri" id="startGame" type="button">Start battle</button></div>
 </section>
 

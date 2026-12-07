@@ -47,6 +47,16 @@
     onStatus && onStatus(step);
     try { return await r.json(); } catch (e) { throw new Error('The download wasn’t a valid dataset file.'); }
   }
+  /* What changed between two datasheet files: points, new and removed units, detachments */
+  function diff(a, b) {
+    const key = (u) => u.f + '|' + u.n; const A = new Map(a.units.map((u) => [key(u), u])), B = new Map(b.units.map((u) => [key(u), u]));
+    const pts = (u) => (u.p || []).map((t) => `${t[0]}:${t[1]}`).join(',');
+    const out = {at: Date.now(), from: a.v, to: b.v, points: [], added: [], removed: [], dets: []};
+    for (const [k, u] of B) { const o = A.get(k); if (!o) out.added.push({f: u.f, n: u.n}); else if (pts(o) !== pts(u)) out.points.push({f: u.f, n: u.n, before: o.p || [], after: u.p || []}); }
+    for (const [k, u] of A) if (!B.has(k)) out.removed.push({f: u.f, n: u.n});
+    for (const f of Object.keys(b.fac)) { const was = new Set(((a.fac[f] || {}).dets || []).map((d) => d.n)); for (const d of b.fac[f].dets) if (!was.has(d.n) && a.fac[f]) out.dets.push({f, n: d.n}); }
+    return out;
+  }
   /* Download the latest IRONBUILT dataset, convert it, and store it. */
   async function update(onStatus) {
     const base = (await source()).replace(/\/?$/, '/');
@@ -63,6 +73,7 @@
     catch (e) { throw new Error('The dataset format has changed and this app can’t read it yet. Your current datasheets are untouched.'); }
     if (!valid(out)) throw new Error('The new dataset looks incomplete, so it wasn’t installed. Your current datasheets are untouched.');
     const changed = !cur || cur.v !== out.v || cur.fmt !== out.fmt || (!!out.mis !== !!cur.mis) || (!!out.maps !== !!cur.maps);
+    if (changed && cur) { try { const ch = diff(cur, out); const m = await meta(); const hist = [ch].concat(m.history || []).slice(0, 8); await setMeta({history: hist}); } catch (e) {} }
     if (changed) await save(JSON.stringify(out));
     await setMeta({checked: Date.now(), updated: changed ? Date.now() : (await meta()).updated});
     return {changed, v: out.v, units: out.units.length, prev: cur && cur.v};
@@ -108,5 +119,5 @@
     return d;
   }
   async function replace(host) { return prompt(host); }
-  window.DataStore = {read, save, ensure, replace, update, meta, setMeta, source, label, DEFAULT_SOURCE};
+  window.DataStore = {diff, read, save, ensure, replace, update, meta, setMeta, source, label, DEFAULT_SOURCE};
 })();

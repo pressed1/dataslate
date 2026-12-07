@@ -1,0 +1,54 @@
+/* Patch notes: what changed in the app, and what changed in the datasheets on this phone */
+const APP_NOTES = [
+  {when: '7 Dec 2026 · Build 14', items: [
+    'Battle Tracker: stratagems you can use in the current phase for both players, colour-coded by phase, tap to spend CP',
+    'Missions: primary mission from both dispositions, secondary cards (tactical or fixed) with tap-to-score VP',
+    'Phase reminders, keep the screen on during games, deployment maps with layouts A, B and C (saved for offline)',
+    'Best attacker ranking against any enemy unit, and a full datasheet card for every unit',
+    'Events and your win–loss–draw record by opponent’s faction and by list',
+    'Pre-game checklist built from both armies',
+    'List Builder: share a list as a QR code, a link or a picture',
+    'Patch notes (this page), including what changed each time the datasheets update']},
+  {when: '7 Dec 2026 · Build 13', items: ['More space below the phone’s status bar on every page']},
+  {when: '7 Dec 2026 · Build 12', items: ['Reload app button and build number on the home screen; updates show up straight away']},
+  {when: '7 Dec 2026', items: [
+    'Trash button on every saved list, with a confirmation every time',
+    'Round + button: adds a unit inside a list; New list or Import a list on the Lists screen',
+    'Content kept clear of the status bar and Dynamic Island',
+    'Deploy button sends a list straight into a new game',
+    'List Builder: import lists from Warhammer app, Warmind, New Recruit or Dataslate text; every enhancement and unit upgrade',
+    'Battle Tracker import reads Warmind lists, including leaders and several detachments',
+    'Leaders attach correctly everywhere (e.g. Khârn to Khorne Berzerkers), including cross-faction leaders',
+    'Squad-size buttons with points for every unit, wargear choices, and higher prices for extra copies',
+    'List Builder added; calculator shows every weapon profile (strike/sweep); P1 logo',
+    'Home screen with Calculator, Battle Tracker and List Builder; datasheets update from IRONBUILT on request']},
+];
+(async function () {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  $('appNotes').innerHTML = APP_NOTES.map((n) => `<div class="note-entry"><h3>${esc(n.when)}</h3><ul>${n.items.map((i) => `<li>${esc(i)}</li>`).join('')}</ul></div>`).join('');
+  let meta = {}, DATA = null; try { meta = await window.DataStore.meta(); DATA = await window.DataStore.read(); } catch (e) {}
+  const hist = meta.history || [];
+  const mine = new Set(); try { for (const l of window.Lists.all()) for (const e of l.units) mine.add(l.fac + '|' + e.n); } catch (e) {}
+  const listsWith = (f, n) => { try { return window.Lists.all().filter((l) => l.fac === f && l.units.some((e) => e.n === n)).map((l) => l.name || 'Untitled list'); } catch (e) { return []; } };
+  const tiers = (p) => (p || []).map((t) => `${t[0]} model${t[0] > 1 ? 's' : ''} ${t[1]}`).join(', ') || 'no points';
+  const label = (v) => (window.DataStore.label ? window.DataStore.label(v) : v);
+  if (!hist.length) {
+    $('dataNotes').innerHTML = `<p class="note">${DATA ? `Your datasheets are the ${esc(label(DATA.v))} dataset.` : ''} Changes appear here after <b>Check for updates</b> on the home screen installs a newer dataset: points changes, new and removed datasheets, and anything that affects your saved lists.</p>`;
+    return;
+  }
+  $('dataNotes').innerHTML = hist.map((h) => {
+    const yours = h.points.filter((x) => mine.has(x.f + '|' + x.n));
+    const byFac = {}; for (const x of h.points) (byFac[x.f] ||= []).push(x);
+    const pc = (x) => `<li><b>${esc(x.n)}</b>: ${esc(tiers(x.before))} → <b>${esc(tiers(x.after))}</b>${mine.has(x.f + '|' + x.n) ? ` <span class="yours">in ${esc(listsWith(x.f, x.n).join(', '))}</span>` : ''}</li>`;
+    const none = !h.points.length && !h.added.length && !h.removed.length && !h.dets.length;
+    return `<details class="dn"${h === hist[0] ? ' open' : ''}><summary><b>${esc(label(h.to))}</b> <span class="mut">updated ${new Date(h.at).toLocaleDateString()} · from ${esc(label(h.from))}</span></summary>
+      ${none ? '<p class="note">No points or datasheet changes; only app data was refreshed.</p>' : ''}
+      ${yours.length ? `<div class="hl"><h4>Affects your lists</h4><ul>${yours.map(pc).join('')}</ul></div>` : (h.points.length ? '<p class="note">None of the points changes affect your saved lists.</p>' : '')}
+      ${h.points.length ? `<h4>Points changes (${h.points.length})</h4>${Object.entries(byFac).sort().map(([f, xs]) => `<details class="fx"><summary>${esc(f)} <span class="mut">${xs.length}</span></summary><ul>${xs.map(pc).join('')}</ul></details>`).join('')}` : ''}
+      ${h.added.length ? `<h4>New datasheets (${h.added.length})</h4><ul>${h.added.map((x) => `<li>${esc(x.n)} <span class="mut">${esc(x.f)}</span></li>`).join('')}</ul>` : ''}
+      ${h.removed.length ? `<h4>Removed datasheets (${h.removed.length})</h4><ul>${h.removed.map((x) => `<li>${esc(x.n)} <span class="mut">${esc(x.f)}</span>${mine.has(x.f + '|' + x.n) ? ' <span class="yours">in your lists</span>' : ''}</li>`).join('')}</ul>` : ''}
+      ${h.dets.length ? `<h4>New detachments (${h.dets.length})</h4><ul>${h.dets.map((x) => `<li>${esc(x.n)} <span class="mut">${esc(x.f)}</span></li>`).join('')}</ul>` : ''}
+    </details>`;
+  }).join('');
+})();
