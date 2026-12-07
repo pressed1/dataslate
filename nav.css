@@ -4,7 +4,7 @@
 .appnav a svg{width:22px;height:22px}
 .appnav a[aria-current=page]{color:#f2c75c}
 body{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
-.top{padding-top:max(14px,env(safe-area-inset-top,0px))!important}
+.top{padding-top:calc(var(--safe-top,0px) + 22px)!important}
 .ds-imp{max-width:560px;margin:32px auto;padding:22px;border:2px solid #c99a2e;border-radius:14px;background:#7a1018;color:#f5ecdc}
 .ds-imp h2{font-family:Cinzel,Georgia,serif;margin:0 0 8px;font-size:26px}
 .ds-imp p{margin:0 0 12px;line-height:1.5}
@@ -17,9 +17,9 @@ body{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
 /* Keep content clear of the phone's status bar (clock, battery) and notch / Dynamic Island */
 :root{--safe-top:env(safe-area-inset-top,0px)}
 body::before{content:"";position:fixed;top:0;left:0;right:0;height:var(--safe-top);background:#7a1018;z-index:55;pointer-events:none}
-.tally,.board{top:var(--safe-top)!important}
-.slate{top:calc(var(--safe-top) + 12px)!important}
-.tally,.board{padding-top:10px}
+.tally,.board{top:var(--safe-top)!important;margin-top:0}
+.slate{top:calc(var(--safe-top) + 14px)!important}
+.tally,.board{padding-top:14px!important}
 .modal{padding-top:calc(var(--safe-top) + 8px)}
 .sheet{max-height:calc(100vh - var(--safe-top) - 8px)!important}
 .ds-imp{margin-top:calc(var(--safe-top) + 24px)}

@@ -1,5 +1,5 @@
 /* Offline support: cache the app shell; datasheets live in IndexedDB. */
-const CACHE = 'dataslate-v12';
+const CACHE = 'dataslate-v13';
 const SHELL = ['./', './index.html', './battle.html', './calc.html', './builder.html', './builder.js', './lists.js', './listparse.js', './datagen.js', './tracker.js', './calc.js', './engine.js', './data.js', './nav.css',
   './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
