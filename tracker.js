@@ -209,6 +209,7 @@ function unitCard(u, pi) {
     <div class="uh"><div><div class="un">${esc(u.name)}${u.warlord ? ' <span class="tag">Warlord</span>' : ''}${u.attach ? ` <span class="mut">leading ${esc((G.players[pi].units.find((x) => x.id === u.attach) || {}).name || '')}</span>` : ''}</div>
       <div class="mut">${u.pts ? u.pts + ' pts · ' : ''}T${esc(st.T || '?')} Sv${esc(st.SV || '?')}${df.inv ? ' ' + df.inv + '++' : ''}${df.fnp ? ' FNP ' + df.fnp + '+' : ''} · W${u.W}${u.enh ? ' · ' + esc(u.enh) : ''}</div></div>
       <div class="ucount"><b>${a}</b>/${u.models}<span class="mut"> models</span></div></div>
+    ${gxBadges(u)}
     <div class="wbar" aria-hidden="true"><i style="width:${pct.toFixed(1)}%"></i></div>
     <div class="ub"><span class="mut wl">${Math.max(0, u.left)} of ${u.models * u.W} wounds${half ? ' · <b class="warnt">below half</b>' : ''}</span>
       <div class="row">
@@ -419,6 +420,7 @@ function phasePanel() {
   const block = (pi, label) => { const xs = stratsNow(pi); return `<div class="sblock"><h3>${esc(G.players[pi].name)} <span class="mut">${label} · ${G.players[pi].cp} CP</span></h3>${xs.length ? xs.map((x) => stratRow(x, pi)).join('') : `<p class="note">${G.players[pi].detachment ? 'No detachment stratagems for this phase.' : 'No detachment set for this player.'}</p>`}</div>`; };
   return `<div class="card phase"><div class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap"><h2>${esc(PHASES[G.phase])} phase <span class="mut">· ${esc(G.players[ap].name)}’s turn</span></h2>${DATA.maps ? '<button class="btn sm" type="button" data-map>Map</button>' : ''}</div>
     ${rem.length ? `<ul class="rem">${rem.map((r) => `<li>${r}</li>`).join('')}</ul>` : ''}
+    ${gxPanel()}
     <details class="sgroup" open><summary>Stratagems you can use now</summary><div class="grid2 sgrid">${block(ap, 'active player')}${block(1 - ap, 'opponent')}</div>
     ${phaseKeyHTML()}<p class="note">Detachment stratagems only; core stratagems aren’t in the datasheets.</p></details></div>`;
 }
@@ -611,6 +613,9 @@ function checklistItems() {
     const sc = us.filter((u) => hasCr(u, /^scouts/i)); if (sc.length) add(`sc${i}`, `${P} Scouts moves before the first turn: ${esc(sc.map((u) => `${u.name} (${crOf(u).find((r) => /^scouts/i.test(r))})`).join(', '))}`);
     const know = [['Lone Operative', /^lone operative/i], ['Stealth', /^stealth/i], ['Fights First', /^fights first/i]].map(([l, re]) => [l, us.filter((u) => hasCr(u, re))]).filter(([, x]) => x.length);
     if (know.length) add(`know${i}`, `${P} good to know: ${know.map(([l, x]) => `${l}: ${names(x)}`).join(' · ')}`);
+    const ar = DATA.fac[p.faction]?.ar; const arg = ar && (ar.g || []).length ? ar : null;
+    const gxu = us.filter((u) => gxCats(u).some((c) => c !== 'boom'));
+    if (arg || gxu.length) add(`gx${i}`, `${P} gotchas: ${arg ? `army rule <b>${esc(arg.n)}</b> (${esc(arg.g.map((c) => GX[c] ? GX[c][0] : c).join(', '))}); ` : ''}${esc(gxu.map((u) => `${u.name} (${gxCats(u).filter((c) => c !== 'boom').map((c) => GX[c] ? GX[c][0] : c).join(', ')})`).join('; '))}`);
     const pre = stratsFor(p).filter((x) => !(x.ph || []).length); if (pre.length) add(`pre${i}`, `${P} stratagems used outside the normal phases: ${esc(pre.map((x) => `${x.n} (${x.cp} CP)`).join(', '))}`);
   });
   return items;
@@ -622,6 +627,31 @@ function renderChecklist() {
   box.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Pre-game checklist</h2><span class="mut">${done} of ${items.length} done</span></div>
     <ul class="clist">${items.map((x) => `<li class="${G.check[x.k] ? 'done' : ''}${x.ok === false ? ' warn' : ''}"><label><input type="checkbox" data-ck="${esc(x.k)}"${G.check[x.k] ? ' checked' : ''}><span>${x.html}</span></label></li>`).join('')}</ul>
     <p class="note">Built from both armies. Tick things off as you set up; the game starts whenever you tap Start battle.</p></div>`;
+}
+
+
+/* ---------------- gotchas ---------------- */
+const GX = {react: ['Reactive move', [1, 2, 3]], shoot: ['Shoots back', [1, 3]], first: ['Fights first', [3, 4]], hit: ['Hard to hit', [2, 4]], target: ['Hard to target', [2, 4]],
+  dmg: ['Damage protection', [2, 4]], hurt: ['Hurts attackers', [2, 4]], back: ['Comes back', [2, 4]], boom: ['Explodes', [2, 4]], mobile: ['Falls back and still acts', [1, 3]]};
+function gxOf(u) { const d = u.ds ? ds(u.fac, u.ds) : null; return (d && d.gx) || []; }
+const gxCats = (u) => [...new Set(gxOf(u).flatMap((x) => x.g))];
+function gxBadges(u) {
+  const cats = gxCats(u); if (!cats.length) return '';
+  return `<details class="gxd"><summary><span class="gxw" aria-hidden="true">⚠</span>${cats.map((c) => `<span class="gx gx-${c}">${esc(GX[c] ? GX[c][0] : c)}</span>`).join('')}</summary>
+    <ul class="gxl">${gxOf(u).map((x) => `<li><b>${esc(x.n)}</b> <span class="mut">${esc(x.g.map((c) => GX[c] ? GX[c][0] : c).join(', '))}</span>${x.d ? `<div>${esc(x.d)}</div>` : ''}</li>`).join('')}</ul></details>`;
+}
+/* the non-active player's units whose gotchas matter in this phase */
+function gxNow() {
+  const pi = 1 - activeP(); const p = G.players[pi]; const out = [];
+  for (const u of p.units) { if (u.dead) continue; const cs = gxCats(u).filter((c) => GX[c] && GX[c][1].includes(G.phase) && c !== 'boom'); if (cs.length) out.push({u, cs}); }
+  const ar = DATA.fac[p.faction]?.ar; const arNow = ar && (ar.g || []).some((c) => GX[c] && GX[c][1].includes(G.phase)) ? ar : null;
+  return {pi, out, ar: arNow};
+}
+function gxPanel() {
+  const {pi, out, ar} = gxNow(); if (!out.length && !ar) return '';
+  return `<details class="gxnow"><summary>⚠ Watch out: ${esc(G.players[pi].name)}’s gotchas this phase <span class="mut">${out.length + (ar ? 1 : 0)}</span></summary><ul>
+    ${ar ? `<li><b>Army rule: ${esc(ar.n)}</b> ${(ar.g || []).map((c) => `<span class="gx gx-${c}">${esc(GX[c] ? GX[c][0] : c)}</span>`).join('')}<details class="arx"><summary>Show the rule</summary><div>${esc(ar.d)}</div></details></li>` : ''}
+    ${out.map(({u, cs}) => `<li><b>${esc(u.name)}</b> ${cs.map((c) => `<span class="gx gx-${c}">${esc(GX[c][0])}</span>`).join('')}<div class="mut">${esc(gxOf(u).filter((x) => x.g.some((c) => cs.includes(c))).map((x) => x.n).join(', '))}</div></li>`).join('')}</ul></details>`;
 }
 
 /* ---------------- tick ---------------- */

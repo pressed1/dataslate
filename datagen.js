@@ -242,7 +242,7 @@
 
 
   /* ---- leader -> bodyguard links: lt = [[faction, unit name], ...] ---- */
-  const FMT = 6;
+  const FMT = 7;
   const words = (s) => String(s).toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean)
     .map((w) => w.replace(/men$/, 'man').replace(/(?<=..)(es|s)$/, ''));
   function nameMatch(target, name) {
@@ -286,6 +286,35 @@
     }
     if (!ph.length) { if (/end of (your|the|either|your opponent's) turn|end of (a|the) phase/.test(t)) return {ph: [4], who: [/opponent/.test(t) ? 'o' : /either|the/.test(t) ? 'b' : 'y'], end: 1}; return {ph: [], who: ['b']}; }
     return {ph: ph.sort(), who};
+  }
+
+
+  /* ---- "gotchas": rules that catch opponents out, with the phases they matter in ---- */
+  const GOTCHA = [
+    ['react', /(in|during) your opponent'?s (movement|charge|shooting|fight) phase[^.]*\b(normal move|can move|move up to|make a move|surge|redeploy|fall back|advance|set up)|when an enemy unit ends (a|its) [^.]{0,30}move within|ends? (a|its|their) (normal |charge |advance |fall back )?move within[^.]*\b(can|may) (make|move|use)|reactive move|agile manoeuvre/],
+    ['shoot', /overwatch|(after|when|each time) an enemy unit [^.]{0,60}\b(shot|selected (its|their) targets|declares a charge|ends a charge move)[^.]*\b(can|may) (shoot|make)|in your opponent'?s (shooting|charge|movement) phase[^.]*\bshoot/],
+    ['first', /fights first|fight on death|when (this|a) model (in this unit )?is destroyed[^.]*\b(fight|shoot)|(can|may) fight[^.]*\bbefore\b/],
+    ['hit', /subtract 1 from the hit roll|-1 to (the )?hit|worsen the ballistic skill/],
+    ['target', /cannot be (selected as the )?target|can only be (selected as the )?target|cannot be targeted|can only be targeted/],
+    ['dmg', /subtract 1 from the damage|halve the damage|-1 damage|subtract 1 from the wound roll/],
+    ['mobile', /eligible to (shoot|declare a charge)[^.]*\b(advanced|fell back)|can (shoot|charge)[^.]*after (advancing|falling back)/],
+    ['hurt', /enemy (models|units?)[^.]{0,40}have the \[hazardous\]|(each time|when) an enemy unit [^.]{0,60}(within engagement range|fights|targets)[^.]*mortal wound/],
+    ['back', /return (one|d3|\d+) destroyed|reanimat|resurrect|set (it|this unit|this model) up again|add (one|d3|\d+) destroyed model|return to the battlefield|back to the battlefield|rises again/],
+  ];
+  function gotchas(text) { const t = String(text || '').toLowerCase(); return GOTCHA.filter(([, re]) => re.test(t)).map(([k]) => k); }
+  function unitGotchas(u, cr, df) {
+    const out = [];
+    for (const a of get(u, 'abilities', []) || []) {
+      const nm = S(get(a, 'name', '')); if (/^(leader|invulnerable|damaged|deadly demise)/i.test(nm)) continue;
+      const d = STRIP(caps(S(get(a, 'desc', '')))).replace(/ /g, ' ').trim();
+      const g = gotchas(nm + ' ' + d); if (g.length) out.push({n: nm, g, d: d.length > 700 ? d.slice(0, 700) + '…' : d});
+    }
+    for (const r of cr || []) {
+      const g = /^fights first/i.test(r) ? 'first' : /^lone operative/i.test(r) ? 'target' : /^stealth/i.test(r) ? 'hit' : /^deadly demise/i.test(r) ? 'boom' : '';
+      if (g && !out.some((x) => x.n === r)) out.push({n: r, g: [g], d: ''});
+    }
+    if (df && (df.md || df.hd || df.sh) && !out.some((x) => x.g.includes('dmg'))) out.push({n: df.hd ? 'Halves damage' : df.md ? '−1 Damage' : '−1 to wound vs higher Strength', g: ['dmg'], d: ''});
+    return out;
   }
 
   function build(D, C, onProgress, M, MAPS) {
@@ -341,6 +370,7 @@
           epic: +kws.includes('Epic Hero'), ch: +kws.includes('Character')};
         const cr = (or(get(u, 'coreRules', []), []) || []).map((r) => (S(get(r, 'name', '')) + (T(get(r, 'value')) && !/save|feel no pain/i.test(S(get(r, 'name', ''))) ? ' ' + S(get(r, 'value')) : '')).trim()).filter((n) => n && !/^(invulnerable save|feel no pain|leader|damaged)/i.test(n));
         if (cr.length) urec.cr = cr;
+        const gx = unitGotchas(u, cr, urec.df); if (gx.length) urec.gx = gx;
         const pc = get(u, 'ptsCopies');
         if (Array.isArray(pc) && pc.length > 1) urec.pc = pc.map((c) => ({to: c.to || 0, t: [...(c.t || [])].sort((a, b) => a[0] - b[0])}));
         units.push(urec);
@@ -443,7 +473,9 @@
         });
         dets.push(d);
       }
-      facOut[fac] = {army, dets};
+      const AR = get(f.detData, '_armyRule');
+      const ar = isDict(AR) && T(get(AR, 'rule')) ? {n: S(get(AR, 'name', 'Army rule')), d: STRIP(caps(S(AR.rule))).replace(/\u00a0/g, ' ').trim(), g: gotchas(S(AR.rule))} : null;
+      facOut[fac] = ar ? {army, dets, ar} : {army, dets};
     });
     links(units);
     const out = {v: S(get(D, 'version', 'unknown')), fmt: FMT, units, fac: facOut};

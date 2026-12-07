@@ -7,6 +7,7 @@ const APP_NOTES = [
     'Best attacker ranking against any enemy unit, and a full datasheet card for every unit',
     'Events and your win–loss–draw record by opponent’s faction and by list',
     'Pre-game checklist built from both armies',
+    'Gotcha warnings: ⚠ badges on units with reactive moves, shooting back, Fights First, hard to hit or target, damage protection, coming back and more, plus a “watch out” list each phase and the opponent’s army rule',
     'List Builder: share a list as a QR code, a link or a picture',
     'Patch notes (this page), including what changed each time the datasheets update']},
   {when: '7 Dec 2026 · Build 13', items: ['More space below the phone’s status bar on every page']},
