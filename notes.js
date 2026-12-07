@@ -1,5 +1,6 @@
 /* Patch notes: what changed in the app, and what changed in the datasheets on this phone */
 const APP_NOTES = [
+  {when: '7 Dec 2026 · Build 18', items: ['Calculator: the result banner stays flush under the status bar when you scroll on iPhone, no more thin dark strip']},
   {when: '7 Dec 2026 · Build 17', items: ['List Builder: a leader’s Leading menu only lists units it can actually lead']},
   {when: '7 Dec 2026 · Build 16', items: ['List Builder: detachments sharing a keyword (e.g. Shield Host) can’t be combined; others grey out once you pick one', 'Every detachment shows its force disposition; each list has a force disposition that sets the primary mission and map when you deploy', 'Calculator: the same detachment keyword rule']},
   {when: '7 Dec 2026 · Build 15', items: ['Fixed a dark strip under the bottom tab bar on short pages']},
