@@ -60,7 +60,7 @@
     try { out = window.DataGen.build(D, C); }
     catch (e) { throw new Error('The dataset format has changed and this app can’t read it yet. Your current datasheets are untouched.'); }
     if (!valid(out)) throw new Error('The new dataset looks incomplete, so it wasn’t installed. Your current datasheets are untouched.');
-    const changed = !cur || cur.v !== out.v;
+    const changed = !cur || cur.v !== out.v || cur.fmt !== out.fmt;
     if (changed) await save(JSON.stringify(out));
     await setMeta({checked: Date.now(), updated: changed ? Date.now() : (await meta()).updated});
     return {changed, v: out.v, units: out.units.length, prev: cur && cur.v};
@@ -93,7 +93,18 @@
       });
     });
   }
-  async function ensure(host) { return (await read()) || prompt(host); }
+  /* Data built by an older version of the app is rebuilt once (needs a connection); offline it still works. */
+  async function ensure(host) {
+    const d = await read();
+    if (!d) return prompt(host);
+    if (window.DataGen && d.fmt !== window.DataGen.FMT) {
+      const was = host.innerHTML; host.hidden = false;
+      host.innerHTML = '<div class="ds-imp"><h2>Upgrading datasheets</h2><p data-st>Getting the latest datasheets for the new features…</p></div>';
+      try { await update((m) => { const p = host.querySelector('[data-st]'); if (p) p.textContent = m; }); host.innerHTML = was; return await read(); }
+      catch (e) { host.innerHTML = was; window.DataGen.links(d.units); return d; }
+    }
+    return d;
+  }
   async function replace(host) { return prompt(host); }
   window.DataStore = {read, save, ensure, replace, update, meta, setMeta, source, label, DEFAULT_SOURCE};
 })();

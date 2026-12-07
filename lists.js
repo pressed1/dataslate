@@ -40,6 +40,7 @@
     return out;
   }
   function canLead(leader, target) {
+    if (Array.isArray(leader.lt)) return leader.lt.some(([f, n]) => f === target.f && n === target.n);
     const ts = leadTargets(leader); const n = norm(target.n);
     return ts.some((t) => n === t || n.startsWith(t) || t.startsWith(n));
   }
@@ -55,9 +56,46 @@
     }
     return out;
   }
+  /* models per line for a squad size: minimums first, then fill the biggest lines, within group caps */
+  function sizeLines(u, models) {
+    const L = u.L || []; const c = L.map((l) => +l.mn || 0);
+    const cap = {}; L.forEach((l) => { cap[l.a] = Math.max(cap[l.a] || 0, +l.cap || +l.mx || 0); });
+    const gsum = (a) => L.reduce((z, l, i) => z + (l.a === a ? c[i] : 0), 0);
+    let left = models - c.reduce((a, b) => a + b, 0);
+    const order = L.map((l, i) => i).sort((i, j) => (L[j].mx - L[j].mn) - (L[i].mx - L[i].mn) || i - j);
+    for (const pass of [0, 1]) for (const i of order) { if (left <= 0) break; const room = Math.min((pass ? cap[L[i].a] : L[i].mx) - c[i], cap[L[i].a] - gsum(L[i].a)); const add = Math.max(0, Math.min(room, left)); c[i] += add; left -= add; }
+    return c;
+  }
+  /* price table for the k-th copy (1-based) of a datasheet */
+  function tableFor(u, k) {
+    if (!u.pc) return u.p || [];
+    for (const c of u.pc) if (!c.to || k <= c.to) return c.t;
+    return u.pc[u.pc.length - 1].t;
+  }
+  function priceFor(u, models, k) {
+    const t = tableFor(u, k || 1); if (!t.length) return 0;
+    const hit = t.find((x) => +x[0] >= models); return +(hit || t[t.length - 1])[1];
+  }
+  function copyIndex(list, e) { let k = 0; for (const x of list.units) { if (x.n === e.n) k++; if (x === e) break; } return k || 1; }
+  function optChoice(u, e, li, gi) { const k = li + '|' + gi; const g = u.L[li].g[gi]; if (e.opts && k in e.opts) return e.opts[k]; const d = g.o.findIndex((o) => o.d); return d >= 0 ? d : (g.mn > 0 ? 0 : -1); }
+  /* chosen wargear as text, e.g. ["3x Castellan Axe", "1x Vexilla"] */
+  function wargear(DATA, list, e) {
+    const u = ds(DATA, list.fac, e.n); if (!u) return [];
+    const counts = sizeLines(u, entryModels(DATA, list, e)); const size = counts.reduce((a, b) => a + b, 0); const out = [];
+    u.L.forEach((l, li) => {
+      if (!counts[li]) return;
+      l.g.forEach((g, gi) => {
+        const ch = optChoice(u, e, li, gi); if (ch < 0) return;
+        const o = g.o[ch]; let n = counts[li];
+        if (o.cap) n = Math.min(n, o.cap); if (o.per) n = Math.min(n, Math.floor(size / o.per) * (o.pm || 1));
+        if (n > 0) out.push(`${n}x ${o.n}`);
+      });
+    });
+    return out;
+  }
   function entryPts(DATA, list, e) {
     const u = ds(DATA, list.fac, e.n); if (!u) return 0;
-    const tier = (u.p || [])[e.size || 0]; let p = tier ? +tier[1] : 0;
+    let p = priceFor(u, entryModels(DATA, list, e), copyIndex(list, e));
     if (e.enh) { const x = enhFor(DATA, list, u).find((x) => x.n === e.enh); if (x) p += x.pts; }
     return p;
   }
@@ -130,11 +168,12 @@
         if (e.warlord) L.push('  • Warlord');
         if (m > 1) L.push(`  • ${m} models`);
         if (e.enh) L.push(`  • Enhancement: ${e.enh}`);
+        for (const w of wargear(DATA, list, e)) L.push(`  • ${w}`);
         if (e.lead) { const t = list.units.find((x) => x.id === e.lead); if (t) L.push(`  • Leading: ${t.n}`); }
         L.push('');
       }
     }
     return L.join('\n').trim() + '\n';
   }
-  window.Lists = {all, get, put, remove, blank, uid, ds, chapters, unitsFor, detsFor, enhFor, canLead, entryPts, entryModels, total, dpUsed, check, toText, SIZE, isChar, kwHas, norm};
+  window.Lists = {sizeLines, priceFor, tableFor, copyIndex, optChoice, wargear, all, get, put, remove, blank, uid, ds, chapters, unitsFor, detsFor, enhFor, canLead, entryPts, entryModels, total, dpUsed, check, toText, SIZE, isChar, kwHas, norm};
 })();

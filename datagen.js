@@ -219,6 +219,60 @@
     return out;
   }
 
+  /* Units a Leader can join, plus any extra attach notes ("...even if..."), from the Leader rule text.
+     Handles both "following units:" followed by bullet lines and names given on the same line. */
+  function leaderTargets(desc) {
+    const t = STRIP(String(desc || '').replace(/\u00a0/g, ' '));
+    const out = [], notes = [];
+    const add = (s) => {
+      for (let p of s.split(/,|;|\band\b|\bor\b|■|•/i)) {
+        p = p.replace(/^[\s\-\*]+|[\s.;:]+$/g, '').trim();
+        if (!p || p.length > 70 || /^this (model|unit)/i.test(p)) continue;
+        if (!out.includes(p)) out.push(p);
+      }
+    };
+    const lines = t.split('\n').map((l) => l.trim()).filter(Boolean);
+    lines.forEach((l, i) => {
+      if (i === 0) { const m = l.match(/following units?\s*:?\s*(.*)$/i); if (m && m[1]) add(m[1]); return; }
+      if (/^[■\-\*•]/.test(l) || (l.length <= 70 && !/[.]\s/.test(l) && !/^(you can|if |while )/i.test(l))) add(l);
+      else notes.push(l);
+    });
+    return out.concat(notes);
+  }
+
+
+  /* ---- leader -> bodyguard links: lt = [[faction, unit name], ...] ---- */
+  const FMT = 2;
+  const words = (s) => String(s).toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean)
+    .map((w) => w.replace(/men$/, 'man').replace(/(?<=..)(es|s)$/, ''));
+  function nameMatch(target, name) {
+    const a = words(target), b = words(name);
+    if (!a.length || a.length > b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return a.length === b.length || b[a.length] === 'with' || b[a.length] === 'on' || a.length >= 2;
+  }
+  function links(units) {
+    for (const u of units) {
+      const ts = (u.ld || []).filter((l) => l.length <= 70);
+      if (!ts.length) { delete u.lt; continue; }
+      const out = [];
+      const addU = (x) => { if (x !== u && !x.ch && !out.some((o) => o[0] === x.f && o[1] === x.n)) out.push([x.f, x.n]); };
+      for (const t of ts) {
+        let hits = units.filter((x) => x.f === u.f && nameMatch(t, x.n));
+        if (!hits.length) hits = units.filter((x) => nameMatch(t, x.n));
+        if (!hits.length) { const a = words(t); hits = units.filter((x) => x.f === u.f && (words(x.n).join('') === a.join('') || (a.length === 1 && words(x.n)[0] === a[0]))); }
+        if (!hits.length) {
+          // keyword target, e.g. "IMPERIUM BATTLELINE INFANTRY": units carrying every keyword
+          const ws = String(t).toLowerCase().split(/\s+/);
+          hits = units.filter((x) => { const k = x.kw.map((y) => y.toLowerCase()); return ws.length > 1 && ws.every((w) => k.includes(w)); });
+        }
+        hits.forEach(addU);
+      }
+      u.lt = out;
+    }
+    return units;
+  }
+
   function build(D, C, onProgress) {
     const units = [], facOut = {};
     const facNames = Object.keys(D.factions);
@@ -255,10 +309,7 @@
         });
         let leads = [];
         for (const a of get(u, 'abilities', [])) {
-          if (get(a, 'name', '').toLowerCase().startsWith('leader')) {
-            leads = STRIP(get(a, 'desc', '')).split('\n').slice(1).map((l) => l.replace(/^[■\-\*•\s]+/, '').trim());
-            leads = leads.filter((l) => l && !l.toLowerCase().startsWith('this model'));
-          }
+          if (get(a, 'name', '').toLowerCase().startsWith('leader')) leads = leaderTargets(get(a, 'desc', ''));
         }
         const kws = get(u, 'keywords', []);
         const unitLike = {faction: fac, name: u.name, kw: kws.map((k) => k.toLowerCase()), abilities: get(u, 'abilities', [])};
@@ -271,8 +322,11 @@
           }
         }
         const pts = [...or(get(u, 'ptsTiers'), [])].sort((a, b) => a[0] - b[0]);
-        units.push({f: fac, n: u.name, kw: kws, st: get(u, 'stats', {}), df: defense(u), L: lines, w: wtab, ld: leads, p: pts, ab: abl,
-          epic: +kws.includes('Epic Hero'), ch: +kws.includes('Character')});
+        const urec = {f: fac, n: u.name, kw: kws, st: get(u, 'stats', {}), df: defense(u), L: lines, w: wtab, ld: leads, p: pts, ab: abl,
+          epic: +kws.includes('Epic Hero'), ch: +kws.includes('Character')};
+        const pc = get(u, 'ptsCopies');
+        if (Array.isArray(pc) && pc.length > 1) urec.pc = pc.map((c) => ({to: c.to || 0, t: [...(c.t || [])].sort((a, b) => a[0] - b[0])}));
+        units.push(urec);
       }
       const ctx = or(get(C.factions, fname), get(C.factions, fac, {}));
       const army = [];
@@ -351,9 +405,10 @@
       }
       facOut[fac] = {army, dets};
     });
-    return {v: S(get(D, 'version', 'unknown')), units, fac: facOut};
+    links(units);
+    return {v: S(get(D, 'version', 'unknown')), fmt: FMT, units, fac: facOut};
   }
 
-  root.DataGen = {build};
-  if (typeof module !== 'undefined') module.exports = {build};
+  root.DataGen = {build, links, FMT, nameMatch};
+  if (typeof module !== 'undefined') module.exports = {build, links, FMT, nameMatch};
 })(typeof self !== 'undefined' ? self : this);

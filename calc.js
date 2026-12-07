@@ -18,10 +18,11 @@ const S = {
 /* ---------- data access ---------- */
 const unitsOf = (f) => byFac[f] || [];
 const findUnit = (f, n) => unitsOf(f).find((u) => u.n === n);
-const leadersFor = (f, unit) => unitsOf(f).filter((u) => (u.ld || []).some((l) => E.norm(l) === E.norm(unit.n)));
+/* every leader (any faction) whose Leader rule lists this unit */
+const leadersFor = (f, unit) => DATA.units.filter((u) => u !== unit && (Array.isArray(u.lt) ? u.lt.some(([lf, ln]) => lf === unit.f && ln === unit.n) : u.f === f && (u.ld || []).some((l) => E.norm(l) === E.norm(unit.n))));
 function parts() {
   const u = findUnit(S.fac, S.unit); if (!u) return [];
-  const L = S.leader ? findUnit(S.fac, S.leader) : null;
+  const L = S.leader ? (leadersFor(S.fac, u).find((x) => x.n === S.leader) || null) : null;
   return L ? [[L, 'leader'], [u, 'unit']] : [[u, u.ch ? 'leader' : 'unit']];
 }
 function kwsOf(ps) { const s = new Set(); ps.forEach(([u]) => u.kw.forEach((k) => s.add(E.norm(k)))); return s; }
@@ -225,7 +226,7 @@ function renderAttacker() {
   const u = findUnit(S.fac, S.unit);
   const ls = u ? leadersFor(S.fac, u) : [];
   if (!ls.some((l) => l.n === S.leader)) S.leader = '';
-  $('aLead').innerHTML = opt('', ls.length ? 'No leader' : 'No leader can join this unit', !S.leader) + ls.map((l) => opt(l.n, l.n, l.n === S.leader)).join('');
+  $('aLead').innerHTML = opt('', ls.length ? 'No leader' : 'No leader can join this unit', !S.leader) + ls.map((l) => opt(l.n, l.f !== S.fac ? `${l.n} (${l.f})` : l.n, l.n === S.leader)).join('');
   $('aLead').disabled = !ls.length;
   document.querySelectorAll('[data-phase]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.phase === S.phase)));
   renderLoadout();
@@ -234,6 +235,10 @@ function renderLoadout() {
   const html = [];
   for (const [u, role] of parts()) {
     html.push(`<div class="lhead">${esc(u.n)}${role === 'leader' && S.leader ? ' <span class="tag">leader</span>' : ''}${ptsOf(u) ? ` <span class="mut">${ptsOf(u)} pts</span>` : ''}</div>`);
+    if (u.p && u.p.length > 1) {
+      const cur = unitModels(u);
+      html.push(`<div class="sizes" role="group" aria-label="${esc(u.n)} unit size">${u.p.map(([m, p]) => `<button type="button" class="size${+m === cur ? ' on' : ''}" aria-pressed="${+m === cur}" data-size="${esc(u.n)}|${m}"><b>${m}</b> model${m > 1 ? 's' : ''}<span>${p} pts</span></button>`).join('')}</div>`);
+    }
     u.L.forEach((l, li) => {
       const n = lineCount(u, li);
       const groups = l.g.map((g, gi) => {
@@ -246,7 +251,8 @@ function renderLoadout() {
   }
   $('loadout').innerHTML = html.join('');
 }
-function ptsOf(u) { if (!u.p || !u.p.length) return ''; const m = unitModels(u); let best = u.p[0][1]; for (const [n, p] of u.p) if (m >= n) best = p; return best; }
+function ptsOf(u) { if (!u.p || !u.p.length) return ''; return window.Lists.priceFor(u, unitModels(u), 1); }
+function setSize(u, models) { const cs = window.Lists.sizeLines(u, models); cs.forEach((n, li) => { S.lines[u.n + '|' + li] = n; }); }
 function renderBuffs() {
   const av = available();
   const dp = av.dets.filter((d) => S.dets.includes(d.n)).reduce((z, d) => z + d.dp, 0);
@@ -332,6 +338,7 @@ function drawChart() {
 function bind() {
   $('aFac').addEventListener('change', (e) => { S.fac = e.target.value; S.unit = ''; S.leader = ''; S.dets = []; S.army = {}; S.auras = []; S.strat = ''; S.enh = ''; renderAttacker(); renderBuffs(); run(); });
   $('aUnit').addEventListener('change', (e) => { S.unit = e.target.value; S.leader = ''; S.enh = ''; renderAttacker(); renderBuffs(); run(); });
+  $('loadout').addEventListener('click', (e) => { const b = e.target.closest('[data-size]'); if (!b) return; const [n, m] = b.dataset.size.split('|'); const u = parts().map(([x]) => x).find((x) => x.n === n); if (u) { setSize(u, +m); renderLoadout(); run(); } });
   $('aLead').addEventListener('change', (e) => { S.leader = e.target.value; S.enh = ''; renderLoadout(); renderBuffs(); run(); });
   document.querySelectorAll('[data-phase]').forEach((b) => b.addEventListener('click', () => { S.phase = b.dataset.phase; S.strat = ''; renderAttacker(); renderBuffs(); run(); }));
   $('loadout').addEventListener('change', (e) => {
@@ -386,11 +393,13 @@ async function load() {
   let ho = null; try { ho = JSON.parse(localStorage.getItem('dataslate-handoff') || 'null'); localStorage.removeItem('dataslate-handoff'); } catch (e) {}
   if (ho && findUnit(ho.fac, ho.unit)) {
     Object.assign(S, {fac: ho.fac, unit: ho.unit, leader: ho.leader || '', phase: ho.phase === 'fight' ? 'fight' : 'shoot', dets: [], army: {}, auras: [], strat: '', enh: '', lines: {}, opts: {}, off: {}, on: {}});
-    const u = findUnit(ho.fac, ho.unit); if (u && ho.models && u.L.length === 1) S.lines[u.n + '|0'] = Math.max(u.L[0].mn, Math.min(u.L[0].mx, ho.models));
+    const u = findUnit(ho.fac, ho.unit); if (u && ho.models) { if (u.L.length === 1) S.lines[u.n + '|0'] = Math.max(u.L[0].mn, Math.min(u.L[0].mx, ho.models)); else setSize(u, ho.models); }
+    if (ho.opts) for (const [un, o] of Object.entries(ho.opts)) for (const [k, v] of Object.entries(o || {})) S.opts[un + '|' + k] = v;
     const F = DATA.fac[ho.fac]; if (F && ho.detachment) S.dets = F.dets.filter((d) => ho.detachment.split('+').some((x) => x.trim() === d.n)).map((d) => d.n);
     const tu = findUnit(ho.tfac, ho.tunit); if (tu) { S.tfac = ho.tfac; S.tunit = ho.tunit; S.t = targetFromUnit(tu); if (ho.tmodels) S.t.N = ho.tmodels; }
   }
   if (!S.t) { const tu = findUnit(S.tfac, S.tunit); S.t = tu ? targetFromUnit(tu) : {N: 1, T: 4, Sv: 3, Inv: 7, W: 2, Fnp: 7, FnpM: 7, kw: []}; }
+  window.__calc = {leadersFor, setSize, unitModels, ptsOf, S, DATA};
   $('loading').hidden = true; $('app').hidden = false;
   bind(); renderAll();
 }
