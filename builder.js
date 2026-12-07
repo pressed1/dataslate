@@ -141,7 +141,6 @@
     const bad = X.check(DATA, L).filter((w) => w.lvl === 'bad').length;
     $('tally').innerHTML = `<button class="back" id="back" type="button">‹ Lists</button>
       <span class="big${over ? ' over' : ''}">${pts}<small>/${L.limit}</small></span>
-      <span class="meter" aria-hidden="true"><i class="${over ? 'over' : ''}" style="width:${Math.min(100, pts / L.limit * 100).toFixed(1)}%"></i></span>
       <span class="chip"><b>${dp}</b>/3 DP</span><span class="chip"><b>${L.units.length}</b> units</span>
       <span class="chip">${bad ? `<b style="color:#ffb4a8">${bad}</b> to fix` : 'Legal so far'}</span>
       <button class="deploy" id="deployTop" type="button"${L.units.length ? '' : ' disabled'}>Deploy <span aria-hidden="true">›</span></button>`;
