@@ -9,7 +9,7 @@
   const D = (n) => X.ds(DATA, L.fac, n);
   function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, 1800); }
   function save() { if (L) X.put(L); }
-  function show(v) { for (const id of ['vLists', 'vEdit']) $(id).hidden = id !== v; window.scrollTo(0, 0); }
+  function show(v) { for (const id of ['vLists', 'vEdit']) $(id).hidden = id !== v; $('addUnit').hidden = v !== 'vEdit'; window.scrollTo(0, 0); }
   const role = (u) => (!u ? 'other' : X.isChar(u) ? 'char' : X.kwHas(u, 'Battleline') ? 'line' : X.kwHas(u, 'Dedicated Transport') ? 'trans' : 'other');
   const ROLES = [['char', 'Characters'], ['line', 'Battleline'], ['trans', 'Dedicated transports'], ['other', 'Other datasheets']];
 
@@ -189,7 +189,7 @@
     </div>`;
   }
   function renderUnits() {
-    if (!L.units.length) { $('units').innerHTML = '<div class="empty" style="margin-top:12px">No units yet. Pick a detachment, then tap <b>Add unit</b>.</div>'; return; }
+    if (!L.units.length) { $('units').innerHTML = '<div class="empty" style="margin-top:12px">No units yet. Pick a detachment, then tap the <b>+</b> button.</div>'; return; }
     let h = '';
     for (const [r, label] of ROLES) {
       const es = L.units.filter((e) => role(D(e.n)) === r);

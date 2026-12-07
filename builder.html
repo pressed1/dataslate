@@ -64,6 +64,11 @@ main{max-width:900px;margin:0 auto;padding:18px max(4vw,14px) 30px}
 .deploy{margin-left:auto;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 16px;border-radius:999px;border:2px solid #f2c75c;background:#f2c75c;color:#3a0a0f;font:700 15px Inter,system-ui,sans-serif;letter-spacing:.02em;cursor:pointer;white-space:nowrap}
 .deploy:disabled{opacity:.5;cursor:default}
 .deploy.sm{margin:6px 0 0;grid-column:1/-1;justify-self:start;min-height:38px;font-size:14px;background:var(--red);border-color:var(--red);color:var(--bone)}
+.fab{position:fixed;z-index:45;right:calc(12.5vw - 30px + env(safe-area-inset-right,0px));bottom:calc(76px + env(safe-area-inset-bottom,0px));width:60px;height:60px;border-radius:50%;border:2px solid #f2c75c;background:var(--red);color:#f2c75c;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.fab svg{width:30px;height:30px}
+.fab:active{transform:scale(.94)}
+@media(min-width:900px){.fab{right:calc(12.5vw - 30px)}}
+#vEdit main{padding-bottom:90px}
 /* detachments */
 .dets{display:flex;flex-wrap:wrap;gap:8px}
 .det{display:inline-flex;align-items:center;gap:8px;min-height:42px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--bg);cursor:pointer;font-size:15px}
@@ -156,7 +161,7 @@ textarea.out{width:100%;min-height:220px;border:1px solid var(--line);border-rad
       <div class="dets" id="dets"></div>
     </div>
     <div class="card" id="warnCard"><h2>Checks</h2><ul class="warns" id="warns"></ul></div>
-    <div class="row" style="justify-content:space-between;margin-top:20px"><h2 class="cz" style="margin:0;font-size:24px">Units</h2><button class="btn pri" id="addUnit" type="button">Add unit</button></div>
+    <h2 class="cz" style="margin:20px 0 0;font-size:24px">Units</h2>
     <div id="units"></div>
     <div class="card"><h2>Use this list</h2>
       <div class="row"><button class="btn pri" id="play" type="button">Deploy: start a game with it</button><button class="btn" id="copy" type="button">Copy as text</button><button class="btn ghost" id="dup" type="button">Duplicate</button><button class="btn ghost" id="del" type="button">Delete</button></div>
@@ -172,6 +177,7 @@ textarea.out{width:100%;min-height:220px;border:1px solid var(--line);border-rad
     <div class="filt" id="filt"></div></div>
   <div class="pick" id="pick"></div>
 </div></div>
+<button class="fab" id="addUnit" type="button" aria-label="Add a unit" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
 <div class="toast" id="toast" hidden></div>
 
 <nav class="appnav" aria-label="App sections">
