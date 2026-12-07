@@ -109,6 +109,7 @@ summary{cursor:pointer;min-height:40px;display:flex;align-items:center;color:var
       <p style="margin:4px 0">Updates download from IRONBUILT’s public repository. Change this only if they move it.</p>
       <div class="src"><input id="srcIn" type="url" inputmode="url" autocomplete="off" spellcheck="false" aria-label="Data source address"><button class="btn" id="srcSave" type="button">Save</button><button class="btn" id="srcReset" type="button">Reset</button></div>
     </details>
+    <div class="row" style="margin-top:16px;justify-content:space-between"><span class="fine" style="margin:0" id="appVer"></span><button class="btn" id="reloadApp" type="button">Reload app</button></div>
     <p class="fine">Unofficial fan-made tool, not affiliated with or endorsed by Games Workshop. Datasheets: IRONBUILT community dataset, CC BY-SA 4.0. Changes from GW appear here once IRONBUILT publishes them.</p>
   </section>
 </main>
@@ -168,6 +169,12 @@ summary{cursor:pointer;min-height:40px;display:flex;align-items:center;color:var
     await DS.setMeta({source: v}); say('Source saved. Tap “Check for updates” to use it.', 'ok');
   });
   $('srcReset').addEventListener('click', async () => { await DS.setMeta({source: ''}); await render(); say('Source reset to IRONBUILT.', 'ok'); });
+  $('reloadApp').addEventListener('click', async () => {
+    $('reloadApp').textContent = 'Reloading…';
+    try { const r = await navigator.serviceWorker?.getRegistration(); if (r) await r.update(); } catch (e) {}
+    location.reload();
+  });
+  (async () => { try { const k = await caches.keys(); const v = k.find((x) => x.startsWith('dataslate-')); if (v) $('appVer').textContent = 'App build ' + v.replace('dataslate-v', ''); } catch (e) {} })();
   render();
   if (location.hash === '#data') setTimeout(() => $('data').scrollIntoView({block: 'start'}), 50);
 })();
