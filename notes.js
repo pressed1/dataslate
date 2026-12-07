@@ -1,5 +1,6 @@
 /* Patch notes: what changed in the app, and what changed in the datasheets on this phone */
 const APP_NOTES = [
+  {when: '7 Dec 2026 · Build 15', items: ['Fixed a dark strip under the bottom tab bar on short pages']},
   {when: '7 Dec 2026 · Build 14', items: [
     'Battle Tracker: stratagems you can use in the current phase for both players, colour-coded by phase, tap to spend CP',
     'Missions: primary mission from both dispositions, secondary cards (tactical or fixed) with tap-to-score VP',
