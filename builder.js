@@ -173,6 +173,7 @@
   }
   /* weapon profiles this unit carries with its current wargear choices */
   function weaponTable(u, e) {
+    const wpOpen = e.wpc ? '' : ' open';
     const counts = X.sizeLines(u, X.entryModels(DATA, L, e)); const idx = [];
     const add = (i) => { if (!idx.includes(i)) idx.push(i); };
     u.L.forEach((l, li) => {
@@ -183,13 +184,20 @@
     const ws = idx.map((i) => u.w[i]).filter(Boolean);
     if (!ws.length) return '';
     const rows = ws.map((w) => `<tr><td><b>${esc(w.n)}</b>${w.kw ? `<div class="mut wkw">${esc(w.kw)}</div>` : ''}</td><td>${esc(w.r || '—')}</td><td>${esc(w.A)}</td><td>${w.k ? w.k + '+' : '—'}</td><td>${esc(w.S)}</td><td>${esc(w.AP)}</td><td>${esc(w.D)}</td></tr>`).join('');
-    return `<details class="gear wp"><summary><span>Weapon profiles</span><span class="mut">${ws.length} profile${ws.length > 1 ? 's' : ''}</span></summary><div class="wtw"><table class="wt"><thead><tr><th>Weapon</th><th>Range</th><th>A</th><th>BS/WS</th><th>S</th><th>AP</th><th>D</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
+    return `<details class="gear wp"${wpOpen}><summary><span>Weapon profiles</span><span class="mut">${ws.length} profile${ws.length > 1 ? 's' : ''}</span></summary><div class="wtw"><table class="wt"><thead><tr><th>Weapon</th><th>Range</th><th>A</th><th>BS/WS</th><th>S</th><th>AP</th><th>D</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
   }
   /* a unit's own characteristics: M, T, Sv, W (per model), Ld, OC */
   function statRow(u) {
     const st = u.st || {};
     const cell = (k, l) => `<div class="sv"><span>${l}</span><b>${esc(st[k] ?? '–')}</b></div>`;
     return `<div class="stats" aria-label="Unit characteristics">${cell('M', 'M')}${cell('T', 'T')}${cell('SV', 'Sv')}${cell('W', 'W')}${cell('LD', 'Ld')}${cell('OC', 'OC')}</div>`;
+  }
+  /* classification tag: the first of these keywords the datasheet carries */
+  function classOf(u) {
+    if (!u) return '';
+    const kw = (u.kw || []).map((k) => String(k).toLowerCase());
+    const hit = ['character', 'titanic', 'monster', 'vehicle', 'mounted', 'beast', 'swarm', 'infantry'].find((c) => kw.includes(c));
+    return hit ? hit.replace(/^./, (c) => c.toUpperCase()) : '';
   }
   function unitCard(e) {
     const u = D(e.n); const pts = X.entryPts(DATA, L, e); const m = X.entryModels(DATA, L, e);
@@ -215,8 +223,9 @@
     const leadOpts = `<option value="">Not leading a unit</option>` + leadable.map((x) => `<option value="${esc(x.id)}"${x.id === e.lead ? ' selected' : ''}>${esc(x.n)}${dupNo(x)}</option>`).join('') + (curBad ? `<option value="${esc(curBad.id)}" selected>${esc(curBad.n)} (can’t lead)</option>` : '');
     const sub = [m > 1 ? `${m} models` : '', u ? u.kw.filter((k) => /^(Infantry|Vehicle|Monster|Mounted|Beast|Swarm|Epic Hero|Battleline|Dedicated Transport|Fly|Titanic)$/i.test(k)).join(' · ') : 'Not in the current datasheets',
       leader ? `Led by ${leader.n}` : '', e.lead ? `Leading ${(L.units.find((x) => x.id === e.lead) || {}).n || ''}` : ''].filter(Boolean).join(' · ');
-    return `<div class="u${e.lead ? ' led' : ''}" data-u="${esc(e.id)}">
-      <div class="uh"><div class="n">${esc(e.n)}${e.warlord ? '<span class="tag">Warlord</span>' : ''}${e.enh ? '<span class="tag" style="background:var(--line);color:var(--ink)">Enhanced</span>' : ''}</div><div class="p">${pts}</div><div class="sub">${esc(sub)}</div></div>
+    const min = !!e.min; const cls = classOf(u);
+    return `<div class="u${e.lead ? ' led' : ''}${min ? ' min' : ''}" data-u="${esc(e.id)}">
+      <div class="uh"><div class="n">${esc(e.n)}${cls ? `<span class="tag" style="background:var(--line);color:var(--ink)">${esc(cls)}</span>` : ''}${leader ? '<span class="tag" style="background:var(--line);color:var(--ink)">Attached</span>' : ''}${e.warlord ? '<span class="tag">Warlord</span>' : ''}${e.enh ? '<span class="tag" style="background:var(--line);color:var(--ink)">Enhanced</span>' : ''}</div><div class="p">${pts}<button type="button" class="chev" data-a="min" aria-expanded="${!min}" aria-label="${min ? 'Expand' : 'Minimise'} ${esc(e.n)}">${min ? '▾' : '▴'}</button></div><div class="sub">${esc(sub)}</div></div>
       ${u ? statRow(u) : ''}
       ${u && u.p && u.p.length > 1 ? `<div class="sizes" role="group" aria-label="Unit size">${sizes}</div>` : ''}
       <div class="uc">
@@ -271,10 +280,16 @@
     if (k === 'warlord') { for (const x of L.units) x.warlord = false; en.warlord = e.target.checked; }
     save(); renderBody();
   });
+  $('units').addEventListener('toggle', (ev) => {
+    const d = ev.target; if (!d.classList || !d.classList.contains('wp')) return;
+    const en = L.units.find((x) => x.id === (d.closest('[data-u]') || {}).dataset?.u); if (!en) return;
+    en.wpc = !d.open; save();
+  }, true);
   $('units').addEventListener('click', (e) => {
     const b = e.target.closest('[data-a]'); if (!b) return;
     const id = b.closest('[data-u]').dataset.u; const i = L.units.findIndex((x) => x.id === id); const en = L.units[i];
     if (b.dataset.a === 'size') { en.size = +b.dataset.i; save(); renderBody(); return; }
+    if (b.dataset.a === 'min') { en.min = !en.min; save(); renderBody(); return; }
     if (b.dataset.a === 'rm') { L.units.splice(i, 1); for (const x of L.units) if (x.lead === id) x.lead = ''; toast(`Removed ${en.n}`); }
     if (b.dataset.a === 'copy') { L.units.splice(i + 1, 0, {id: X.uid(), n: en.n, size: en.size || 0, opts: Object.assign({}, en.opts || {}), warlord: false, enh: '', lead: ''}); toast(`Added another ${en.n}`); }
     if (b.dataset.a === 'calc') {
