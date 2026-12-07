@@ -56,99 +56,11 @@ function dsW(u) { return parseInt(u?.st?.W, 10) || 1; }
 function minModels(u) { if (u?.p?.length) return u.p[0][0]; const g = {}; (u?.L || []).forEach((l) => { g[l.a] = (g[l.a] || 0) + l.mn; }); return Math.max(1, Object.values(g).reduce((a, b) => a + b, 0)); }
 function modelsForPts(u, pts) { if (!u?.p) return null; const t = u.p.find((x) => +x[1] === +pts); return t ? t[0] : null; }
 
-/* ---------------- list import ---------------- */
-function detectFaction(lines) {
-  const facs = Object.keys(byFac);
-  for (const l of lines.slice(0, 25)) {
-    const n = norm(l);
-    for (const f of facs) if (n === norm(f) || n.includes('(' + norm(f) + ')') || n.includes(norm(f))) return f;
-    for (const c of CHAPTERS) if (n.includes(norm(c))) return 'Adeptus Astartes';
-  }
-  return '';
-}
-function detectDetachment(lines, fac) {
-  const dets = (DATA.fac[fac]?.dets || []).map((d) => d.n);
-  const found = [];
-  for (const l of lines) for (const part of l.replace(/^\s*detachments?\s*:?/i, '').split(/,|\+|\/|;/)) { const n = norm(part); if (!n) continue; for (const d of dets) if ((n === norm(d) || n.startsWith(norm(d))) && !found.includes(d)) found.push(d); }
-  return found.join(' + ');
-}
-function matchUnit(text, fac) {
-  const n = norm(text.replace(/^\d+\s*[x×]\s*/i, '').replace(/\s*[x×]\s*\d+\s*$/i, ''));
-  if (!n) return null;
-  const pool = fac ? (byFac[fac] || []) : DATA.units;
-  let best = pool.find((u) => norm(u.n) === n) || DATA.units.find((u) => norm(u.n) === n);
-  if (best) return best;
-  let cand = null;
-  for (const u of pool) { const un = norm(u.n); if ((n.startsWith(un + ' ') || n === un || un.startsWith(n)) && (!cand || un.length > norm(cand.n).length)) cand = u; }
-  if (!cand) for (const u of pool) { const un = norm(u.n); if (un.length > 4 && n.includes(un) && (!cand || un.length > norm(cand.n).length)) cand = u; }
-  return cand;
-}
-function parseList(text) {
-  const raw = text.replace(/\r/g, '').split('\n');
-  const lines = raw.map((l) => l.replace(/\t/g, '  '));
-  const fac = detectFaction(lines);
-  const det = fac ? detectDetachment(lines, fac) : '';
-  const units = []; let cur = null;
-  const ptsRe = /[\(\[]\s*([\d,]+)\s*(?:points|pts|pt)\s*[\)\]]|[\s:]([\d,]+)\s*(?:points|pts)\s*$/i;
-  let first = true, top = -1;
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line) continue;
-    const isFirst = first; first = false;
-    const indented = /^\s{2,}|^\s*[•◦\-\*·└├│┗┣╰]/.test(rawLine) || /^[•◦\-\*·└├│┗┣╰]/.test(line);
-    let clean = line.replace(/^[•◦\-\*·+└├│┗┣╰─\s]+/, '');
-    // "└ Leads: Allarus Custodians ×3 (270 pts)": a bodyguard unit led by the unit above
-    const lm = clean.match(/^(?:leads?|leading|attached to|attached|bodyguard)\s*:\s*/i);
-    if (lm) clean = clean.slice(lm[0].length);
-    const pm = clean.match(ptsRe);
-    const upgrade = pm && /[\(\[]\s*\+/.test(clean);
-    let asUnit = pm && !upgrade && (!indented || lm) && !/^\+\+|^strike force|^incursion|^onslaught|army roster|^\+|^total|^battle size/i.test(clean);
-    if (pm && !upgrade && indented && !lm) { const nm = clean.slice(0, pm.index).replace(/[:\-–]\s*$/, '').trim(); const x = matchUnit(nm, fac); if (x && norm(x.n) === norm(nm.replace(/^\d+\s*[x×]\s*/i, '').replace(/\s*[x×]\s*\d+\s*$/i, ''))) asUnit = true; }
-    if (asUnit) {
-      const pts = +(pm[1] || pm[2]).replace(/,/g, '');
-      let name = clean.slice(0, pm.index).replace(/[:\-–]\s*$/, '').trim();
-      const tail = clean.slice(pm.index + pm[0].length).replace(/^\s*[:\-–]\s*/, '');
-      let models = null;
-      const mult = name.match(/^(\d+)\s*[x×]\s*/i); if (mult) { models = +mult[1]; name = name.slice(mult[0].length); }
-      const suf = name.match(/\s*[x×]\s*(\d+)\s*$/i); if (suf) { models = +suf[1]; name = name.slice(0, suf.index).trim(); }
-      let u = matchUnit(name, fac);
-      if (isFirst && u && (pts >= 500 || norm(u.n) !== norm(name))) { cur = null; continue; } // list title line
-      if (u && u.n && norm(name) !== norm(fac) && pts < 3000) {
-        cur = {name: u.n, typed: name, fac: u.f, pts, models, enh: '', warlord: false, gear: [], childCount: 0};
-        if (lm && top >= 0) cur.ledBy = top;
-        units.push(cur);
-      } else if (!u && isFirst) { cur = null;
-      } else if (!u && pts < 1000 && name.length > 2 && !/army|roster|list|points|strike force/i.test(name)) {
-        cur = {name: '', typed: name, fac, pts, models, enh: '', warlord: false, gear: [], childCount: 0};
-        units.push(cur);
-      } else cur = null;
-      if (cur && !lm) top = units.length - 1;
-      if (cur && tail) parseChild(cur, tail);
-      continue;
-    }
-    if (cur && (indented || !pm)) parseChild(cur, clean);
-  }
-  for (const u of units) {
-    const d = u.name ? ds(u.fac, u.name) : null;
-    if (!u.models) u.models = u.childCount || (d ? (modelsForPts(d, u.pts) || minModels(d)) : 1);
-  }
-  return {fac, det, units};
-}
-function parseChild(u, text) {
-  for (const part of text.split(/,\s*(?![^()]*\))/)) {
-    const t = part.replace(/^[\s·•◦\-\*]+/, '').trim(); if (!t) continue;
-    if (/^warlord$/i.test(t)) { u.warlord = true; continue; }
-    const em = t.match(/^enhancements?\s*:\s*(.+)$/i); if (em) { u.enh = em[1].replace(/\s*[\(\[].*$/, '').trim(); continue; }
-    const cm = t.match(/^(\d+)\s*[x×]\s*(.+)$/i);
-    if (cm) {
-      const d = u.name ? ds(u.fac, u.name) : null;
-      const what = norm(cm[2]);
-      const isModel = d && (d.L || []).some((l) => { const ln = norm(l.n); return what === ln || what.startsWith(ln) || ln.startsWith(what) || what.includes(ln); });
-      if (isModel) u.childCount += +cm[1];
-    }
-    if (u.gear.length < 12) u.gear.push(t);
-  }
-}
+/* ---------------- list import (listparse.js) ---------------- */
+let LP = null;
+const parseList = (text) => LP.parseList(text);
+const detectFaction = (lines) => LP.detectFaction(lines);
+const matchUnit = (text, fac) => LP.matchUnit(text, fac);
 async function parseWithClaude(text, fac) {
   if (!sample) throw new Error('unavailable');
   const names = (fac ? byFac[fac] : DATA.units).map((u) => u.n);
@@ -539,6 +451,7 @@ async function boot() {
   $('housekeeping').hidden = false;
   $('dataNote').textContent = `Datasheets loaded: ${DATA.units.length} units (dataset ${window.DataStore.label(DATA.v)}).`;
   for (const u of DATA.units) { (byFac[u.f] ||= []).push(u); if (!byName.has(norm(u.n))) byName.set(norm(u.n), u); }
+  LP = window.ListParse.make(DATA);
   bind();
   await loadGames(); renderGames();
   let ng = null; try { ng = localStorage.getItem('dataslate-newgame'); localStorage.removeItem('dataslate-newgame'); } catch (e) {}

@@ -45,10 +45,36 @@
     return ts.some((t) => n === t || n.startsWith(t) || t.startsWith(n));
   }
   const allowsSecondLeader = (leader) => (leader.ld || []).some((l) => /even if/i.test(l));
+  /* enhancements (characters) and upgrades (any eligible unit) from the chosen detachments */
+  function wordSet(u) {
+    const kws = u.kw.map((k) => String(k).toLowerCase().replace(/^faction:\s*/, ''));
+    return {kws, words: new Set(kws.flatMap((k) => k.split(/\s+/)).concat(kws, String(u.n).toLowerCase().split(/\s+/)))};
+  }
+  function reqOk(x, u) {
+    if (!x.req) return true;
+    const {words} = wordSet(u);
+    const req = Array.isArray(x.req) ? x.req.join(' ') : x.req;
+    return req.split(/\s+\/\s+/).some((alt) => alt.split(/\s+/).filter(Boolean).every((w) => w.split('/').some((a) => words.has(a))));
+  }
+  function exOk(x, u) {
+    if (!x.ex) return true;
+    const {kws, words} = wordSet(u);
+    return !x.ex.some((p) => kws.includes(p) || p.split(/\s+/).every((w) => words.has(w)));
+  }
+  /* a written restriction no unit in the faction meets (e.g. a Chaos mark) is ignored rather than hiding the enhancement */
+  const reqUsable = (DATA, fac, x) => { const k = fac + '|' + x.n; const c = (DATA._rq ||= {}); if (!(k in c)) c[k] = (index(DATA).byFac[fac] || []).some((u) => (x.up || isChar(u) || /war dog|unit/.test(x.req)) && reqOk(x, u)); return c[k]; };
+  function eligible(DATA, fac, x, u) {
+    if (u.epic && !(x.req && reqOk(x, u) && !/^(adeptus|heretic|chaos|imperium)\b/.test(x.req))) return false;
+    if (!exOk(x, u)) return false;
+    if (x.req && reqUsable(DATA, fac, x)) return reqOk(x, u) && (x.up || isChar(u) || !!x.req);
+    return x.up ? true : isChar(u);
+  }
   function enhFor(DATA, list, u) {
-    if (!u || !isChar(u) || u.epic) return [];
+    if (!u) return [];
     const out = [];
     for (const d of detsFor(DATA, list).filter((d) => list.dets.includes(d.n))) {
+      if (Array.isArray(d.en)) { for (const x of d.en) if (eligible(DATA, list.fac, x, u)) out.push({n: x.n, pts: x.pts, det: d.n, up: !!x.up, pa: !!x.pa}); continue; }
+      if (!isChar(u) || u.epic) continue;
       for (const e of d.e || []) {
         if (e.only && !e.only.every((w) => u.kw.some((k) => norm(k).includes(norm(w))))) continue;
         out.push({n: e.n, pts: +e.pts || 0, det: d.n});
@@ -129,7 +155,10 @@
       const u = ds(DATA, list.fac, e.n);
       if (u && !enhFor(DATA, list, u).some((x) => x.n === e.enh)) out.push({lvl: 'bad', t: `${e.enh} isn’t available to ${e.n} with these detachments.`});
     }
-    for (const [n, c] of Object.entries(enh)) if (c > 1) out.push({lvl: 'bad', t: `${n} is taken ${c} times; each enhancement can only be taken once.`});
+    for (const [n, c] of Object.entries(enh)) if (c > 1) {
+      const any = list.units.find((e) => e.enh === n); const u = any && ds(DATA, list.fac, any.n); const x = u && enhFor(DATA, list, u).find((y) => y.n === n);
+      if (!x || !x.up || x.pa) out.push({lvl: 'bad', t: `${n} is taken ${c} times; it can only be taken once per army.`});
+    }
     const wl = list.units.filter((e) => e.warlord).length;
     if (list.units.length && !wl) out.push({lvl: 'warn', t: 'No Warlord chosen.'});
     if (wl > 1) out.push({lvl: 'bad', t: 'More than one Warlord.'});
@@ -167,7 +196,7 @@
         L.push(`${e.n} (${entryPts(DATA, list, e)} Points)`);
         if (e.warlord) L.push('  • Warlord');
         if (m > 1) L.push(`  • ${m} models`);
-        if (e.enh) L.push(`  • Enhancement: ${e.enh}`);
+        if (e.enh) { const u0 = ds(DATA, list.fac, e.n); const x = u0 && enhFor(DATA, list, u0).find((y) => y.n === e.enh); L.push(`  • ${x && x.up ? 'Upgrade' : 'Enhancement'}: ${e.enh}${x ? ` (+${x.pts} pts)` : ''}`); }
         for (const w of wargear(DATA, list, e)) L.push(`  • ${w}`);
         if (e.lead) { const t = list.units.find((x) => x.id === e.lead); if (t) L.push(`  • Leading: ${t.n}`); }
         L.push('');

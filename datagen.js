@@ -242,7 +242,7 @@
 
 
   /* ---- leader -> bodyguard links: lt = [[faction, unit name], ...] ---- */
-  const FMT = 2;
+  const FMT = 3;
   const words = (s) => String(s).toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean)
     .map((w) => w.replace(/men$/, 'man').replace(/(?<=..)(es|s)$/, ''));
   function nameMatch(target, name) {
@@ -401,6 +401,23 @@
           if (m) r.only = m[1].split(/\s+/).filter(Boolean).map((w) => w.toLowerCase());
           d.e.push(r);
         }
+        // every enhancement and upgrade, with who may take it (for the list builder)
+        d.en = f.data.enhancements.filter((e) => get(e, 'detachment') === dn).map((e) => {
+          const txt = STRIP(caps(get(e, 'desc', ''))).replace(/\u00a0/g, ' ');
+          const m = txt.match(/^\s*([^.:]{1,90}?)\s+(?:models?|units?)\s+only\b(?:\s*\(excluding ([^)]*)\))?/i);
+          const r = {n: e.name, pts: +get(e, 'pts', 0) || 0};
+          if (m) {
+            let phrase = m[1]; const exs = [];
+            phrase = phrase.replace(/\(excluding ([^)]*)\)/gi, (_, x) => { exs.push(x); return ' '; });
+            if (m[2]) exs.push(m[2]);
+            r.req = phrase.replace(/\s+/g, ' ').trim().toLowerCase();
+            const ex = exs.join('/').replace(/\b(models?|units?)\b/gi, '').split('/').map((x) => x.trim().toLowerCase()).filter(Boolean);
+            if (ex.length) r.ex = ex;
+          }
+          if (T(get(e, 'upgrade'))) r.up = 1;
+          if (T(get(e, 'perArmy')) || /one per army/i.test(txt)) r.pa = 1;
+          return r;
+        });
         dets.push(d);
       }
       facOut[fac] = {army, dets};

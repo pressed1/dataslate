@@ -36,9 +36,83 @@
     e.target.value = ''; renderLists();
   });
 
+
+  /* ---------- import from text ---------- */
+  function fromText(text) {
+    const P = window.ListParse.make(DATA); const r = P.parseList(text);
+    const n = X.norm;
+    const got = r.units.filter((u) => u.name);
+    if (!got.length) throw new Error('No units found. Check the list has a points value next to each unit.');
+    let fac = r.fac;
+    if (!fac || !DATA.fac[fac]) { const c = {}; for (const u of got) c[u.fac] = (c[u.fac] || 0) + 1; fac = Object.keys(c).sort((a, b) => c[b] - c[a])[0]; }
+    const l = X.blank(fac);
+    const lines = text.replace(/\r/g, '').split('\n').map((x) => x.trim()).filter(Boolean);
+    const title = (lines[0] || '').replace(/[\(\[].*$/, '').trim();
+    const tu = title && P.matchUnit(title, fac);
+    l.name = title && !(tu && n(tu.n) === n(title)) && !/strike force|incursion|onslaught|faction/i.test(title) ? title : '';
+    const sizeLine = lines.find((x) => /strike force|incursion|onslaught|battle size/i.test(x)) || '';
+    const lim = sizeLine.match(/(\d[\d,]{2,4})\s*(?:points|pts)/i);
+    l.limit = lim ? +lim[1].replace(/,/g, '') : /incursion/i.test(sizeLine) ? 1000 : /onslaught/i.test(sizeLine) ? 3000 : 2000;
+    if (![1000, 2000, 3000].includes(l.limit)) l.limit = l.limit <= 1000 ? 1000 : l.limit <= 2000 ? 2000 : 3000;
+    const chs = X.chapters(DATA, fac);
+    if (chs.length) {
+      const flat = n(text);
+      l.chapter = chs.find((c) => flat.includes(n(c))) || '';
+      if (!l.chapter) for (const u of got) { const d = X.ds(DATA, fac, u.name); const c = d && chs.find((c) => d.kw.some((k) => n(k) === n(c))); if (c) { l.chapter = c; break; } }
+    }
+    const detNames = X.detsFor(DATA, l).map((d) => d.n);
+    l.dets = (r.det ? r.det.split(' + ') : []).filter((d) => detNames.includes(d));
+    const map = {}; const missed = [];
+    r.units.forEach((u, k) => {
+      const d = u.name ? X.ds(DATA, fac, u.name) : null;
+      if (!d) { missed.push(u.typed || u.name || 'a unit'); return; }
+      const e = {id: X.uid(), n: d.n, size: 0, warlord: !!u.warlord, enh: '', lead: '', opts: {}};
+      const tiers = d.p || [];
+      let si = tiers.findIndex((t) => +t[0] === +u.models);
+      if (si < 0) si = tiers.findIndex((t) => +t[1] === +u.pts);
+      if (si < 0 && tiers.length) { let best = 0; tiers.forEach((t, i) => { if (Math.abs(t[0] - u.models) < Math.abs(tiers[best][0] - u.models)) best = i; }); si = best; }
+      e.size = Math.max(0, si);
+      l.units.push(e); map[k] = e;
+      // wargear: pick the option named in the list's gear lines
+      const gear = (u.gear || []).map(n).join(' | ');
+      d.L.forEach((ln, li) => ln.g.forEach((g, gi) => {
+        let pick = -1, len = 0;
+        g.o.forEach((o, oi) => { const on = n(o.n); if (on.length > len && gear.includes(on)) { pick = oi; len = on.length; } });
+        if (pick >= 0) e.opts[li + '|' + gi] = pick;
+      }));
+      e._enh = u.enh; e._gear = gear;
+    });
+    // enhancements need the detachments set first
+    for (const e of l.units) {
+      const d = X.ds(DATA, fac, e.n); const av = X.enhFor(DATA, l, d);
+      const want = n(e._enh || ''); const g = e._gear || '';
+      const hit = av.find((x) => want && (n(x.n) === want || want.includes(n(x.n)) || n(x.n).includes(want))) || av.find((x) => g.includes(n(x.n)));
+      if (hit) e.enh = hit.n;
+      delete e._enh; delete e._gear;
+    }
+    r.units.forEach((u, k) => { if (u.ledBy != null && map[u.ledBy] && map[k]) map[u.ledBy].lead = map[k].id; });
+    if (!l.units.some((e) => e.warlord)) { const c = l.units.find((e) => X.isChar(X.ds(DATA, fac, e.n) || {})); if (c) c.warlord = true; }
+    const listed = r.units.reduce((z, u) => z + (+u.pts || 0), 0);
+    return {list: l, missed, listed};
+  }
+  function impMsg(t, ok) { $('impMsg').innerHTML = t ? `<p class="imsg${ok ? ' ok' : ''}">${t}</p>` : ''; }
+  $('impOpen').onclick = () => { $('impCard').hidden = false; impMsg(''); $('impTxt').focus(); $('impCard').scrollIntoView({block: 'start'}); };
+  $('impCancel').onclick = () => { $('impCard').hidden = true; $('impTxt').value = ''; };
+  $('impPaste').onclick = async () => { try { $('impTxt').value = await navigator.clipboard.readText(); } catch (e) { impMsg('Your browser blocked reading the clipboard. Press and hold in the box and choose Paste.'); } };
+  $('impGo').onclick = () => {
+    let res; try { res = fromText($('impTxt').value); } catch (e) { impMsg(esc(e.message)); return; }
+    L = X.put(res.list); $('impCard').hidden = true; $('impTxt').value = '';
+    renderEdit();
+    const pts = X.total(DATA, L); const notes = [`Imported ${L.units.length} unit${L.units.length === 1 ? '' : 's'}.`];
+    if (res.missed.length) notes.push(`Couldn’t match: ${res.missed.map(esc).join(', ')}.`);
+    if (res.listed && res.listed !== pts) notes.push(`The pasted list totals ${res.listed} pts; here it comes to ${pts} pts with the current datasheets. Check unit sizes, enhancements and upgrades.`);
+    if (!L.dets.length) notes.push('No detachment recognised; pick one below.');
+    $('impNote').innerHTML = notes.join(' '); $('impNote').hidden = false;
+  };
+
   /* ---------- editor ---------- */
   function renderEdit() {
-    show('vEdit');
+    show('vEdit'); $('impNote').hidden = true;
     $('lName').value = L.name || '';
     $('lFac').innerHTML = facs().map((f) => `<option${f === L.fac ? ' selected' : ''}>${esc(f)}</option>`).join('');
     const chs = X.chapters(DATA, L.fac);
@@ -85,8 +159,8 @@
       return `<label class="f">${esc(g.n)}<select data-k="opt" data-o="${li}|${gi}">${opts}</select></label>`;
     }).join('')}</div></div>`).join('') : '';
     const gearTxt = u ? X.wargear(DATA, L, e) : [];
-    const enh = ch && !u.epic ? X.enhFor(DATA, L, u) : [];
-    const enhOpts = `<option value="">None</option>` + enh.map((x) => `<option value="${esc(x.n)}"${x.n === e.enh ? ' selected' : ''}>${esc(x.n)} · +${x.pts} pts</option>`).join('') + (e.enh && !enh.some((x) => x.n === e.enh) ? `<option selected value="${esc(e.enh)}">${esc(e.enh)} (not available)</option>` : '');
+    const enh = u ? X.enhFor(DATA, L, u) : [];
+    const enhOpts = `<option value="">None</option>` + enh.map((x) => `<option value="${esc(x.n)}"${x.n === e.enh ? ' selected' : ''}>${esc(x.n)} · +${x.pts} pts${x.up ? ' (upgrade)' : ''}</option>`).join('') + (e.enh && !enh.some((x) => x.n === e.enh) ? `<option selected value="${esc(e.enh)}">${esc(e.enh)} (not available)</option>` : '');
     const canLeadAny = ch && ((u.lt && u.lt.length) || (u.ld && u.ld.length));
     const targets = canLeadAny ? L.units.filter((x) => x.id !== e.id && !X.isChar(D(x.n) || {})) : [];
     const leadOpts = `<option value="">Not leading a unit</option>` + targets.map((x) => { const T = D(x.n); const ok = T && X.canLead(u, T); const n = L.units.filter((y) => y.n === x.n).length > 1 ? ` (${L.units.filter((y) => y.n === x.n).indexOf(x) + 1})` : ''; return `<option value="${esc(x.id)}"${x.id === e.lead ? ' selected' : ''}${!ok && x.id !== e.lead ? ' disabled' : ''}>${esc(x.n)}${n}${ok ? '' : ' (can’t lead)'}</option>`; }).join('');
@@ -97,7 +171,7 @@
       ${u && u.p && u.p.length > 1 ? `<div class="sizes" role="group" aria-label="Unit size">${sizes}</div>` : ''}
       <div class="uc">
         ${canLeadAny ? `<label class="f">Leading<select data-k="lead">${leadOpts}</select></label>` : ''}
-        ${ch && !u.epic ? `<label class="f">Enhancement<select data-k="enh">${enhOpts}</select></label>` : ''}
+        ${enh.length || e.enh ? `<label class="f">${ch && !u.epic ? 'Enhancement' : 'Upgrade'}<select data-k="enh">${enhOpts}</select></label>` : ''}
       </div>
       ${gearRows ? `<details class="gear"><summary><span>Wargear</span><span class="mut">${esc(gearTxt.join(', ') || 'none')}</span></summary>${gearRows}</details>` : ''}
       <div class="ua">${ch ? `<label class="chk"><input type="checkbox" data-k="warlord"${e.warlord ? ' checked' : ''}>Warlord</label>` : ''}
