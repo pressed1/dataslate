@@ -242,7 +242,7 @@
 
 
   /* ---- leader -> bodyguard links: lt = [[faction, unit name], ...] ---- */
-  const FMT = 8;
+  const FMT = 9;
   const words = (s) => String(s).toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean)
     .map((w) => w.replace(/men$/, 'man').replace(/(?<=..)(es|s)$/, ''));
   function nameMatch(target, name) {
@@ -366,7 +366,8 @@
           }
         }
         const pts = [...or(get(u, 'ptsTiers'), [])].sort((a, b) => a[0] - b[0]);
-        const urec = {f: fac, n: u.name, kw: kws, st: get(u, 'stats', {}), df: defense(u), L: lines, w: wtab, ld: leads, p: pts, ab: abl,
+        const as = get(u, 'abilities', []).map((a) => ({n: S(get(a, 'name', '')), d: STRIP(caps(S(get(a, 'desc', '')))).replace(/\u00a0/g, ' ').trim()})).filter((a) => a.n !== 'None' && (a.n || a.d));
+        const urec = {f: fac, n: u.name, kw: kws, st: get(u, 'stats', {}), df: defense(u), L: lines, w: wtab, ld: leads, p: pts, ab: abl, as,
           epic: +kws.includes('Epic Hero'), ch: +kws.includes('Character')};
         const cr = (or(get(u, 'coreRules', []), []) || []).map((r) => (S(get(r, 'name', '')) + (T(get(r, 'value')) && !/save|feel no pain/i.test(S(get(r, 'name', ''))) ? ' ' + S(get(r, 'value')) : '')).trim()).filter((n) => n && !/^(invulnerable save|feel no pain|leader|damaged)/i.test(n));
         if (cr.length) urec.cr = cr;
@@ -468,6 +469,7 @@
             const ex = exs.join('/').replace(/\b(models?|units?)\b/gi, '').split('/').map((x) => x.trim().toLowerCase()).filter(Boolean);
             if (ex.length) r.ex = ex;
           }
+          if (txt) r.d = txt.trim();
           if (T(get(e, 'upgrade'))) r.up = 1;
           if (T(get(e, 'perArmy')) || /one per army/i.test(txt)) r.pa = 1;
           return r;

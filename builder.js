@@ -223,6 +223,10 @@
     const sub = [m > 1 ? `${m} models` : '', u ? u.kw.filter((k) => /^(Infantry|Vehicle|Monster|Mounted|Beast|Swarm|Epic Hero|Battleline|Dedicated Transport|Fly|Titanic)$/i.test(k)).join(' · ') : 'Not in the current datasheets',
       leader ? `Led by ${leader.n}` : '', e.lead ? `Leading ${(L.units.find((x) => x.id === e.lead) || {}).n || ''}` : ''].filter(Boolean).join(' · ');
     const min = !!e.min; const cls = classOf(u);
+    const eh = e.enh ? enh.find((x) => x.n === e.enh) : null;
+    const abRows = (u && u.as ? u.as : []).map((a) => `<div class="ab"><b>${esc(a.n)}</b>${a.d ? `<p>${esc(a.d)}</p>` : ''}</div>`).join('');
+    const enhBlock = eh && eh.d ? `<div class="ab enh-ab"><b>${esc(eh.n)}</b> <span class="mut">+${eh.pts} pts</span><p>${esc(eh.d)}</p></div>` : '';
+    const abTable = abRows || enhBlock ? `<details class="gear abil"${enhBlock ? ' open' : ''}><summary><span>Abilities</span><span class="mut">${enhBlock ? 'with enhancement' : `${(u && u.as ? u.as.length : 0)}`}</span></summary>${enhBlock}${abRows}</details>` : '';
     return `<div class="u${e.lead ? ' led' : ''}${min ? ' min' : ''}" data-u="${esc(e.id)}">
       <div class="uh"><div class="n">${esc(e.n)}${cls ? `<span class="tag" style="background:var(--line);color:var(--ink)">${esc(cls)}</span>` : ''}${leader ? '<span class="tag" style="background:var(--line);color:var(--ink)">Attached</span>' : ''}${e.warlord ? '<span class="tag">Warlord</span>' : ''}${e.enh ? '<span class="tag" style="background:var(--line);color:var(--ink)">Enhanced</span>' : ''}</div><div class="p">${pts}<button type="button" class="chev" data-a="min" aria-expanded="${!min}" aria-label="${min ? 'Expand' : 'Minimise'} ${esc(e.n)}">${min ? '▾' : '▴'}</button></div><div class="sub">${esc(sub)}</div></div>
       ${u ? statRow(u) : ''}
@@ -233,6 +237,7 @@
       </div>
       ${gearRows ? `<details class="gear"><summary><span>Wargear</span><span class="mut">${esc(gearTxt.join(', ') || 'none')}</span></summary>${gearRows}</details>` : ''}
       ${wpTable}
+      ${abTable}
       <div class="ua">${ch ? `<label class="chk"><input type="checkbox" data-k="warlord"${e.warlord ? ' checked' : ''}>Warlord</label>` : ''}
         <span style="flex:1"></span>
         <button class="btn ghost sm" type="button" data-a="calc">Calculator</button>
@@ -242,10 +247,19 @@
   }
   function renderUnits() {
     if (!L.units.length) { $('units').innerHTML = '<div class="empty" style="margin-top:12px">No units yet. Pick a detachment, then tap the <b>+</b> button.</div>'; return; }
+    // a leader and the unit it leads are shown together under Attached characters, right under Characters
+    const byId = new Map(L.units.map((x) => [x.id, x]));
+    const pairs = []; const paired = new Set();
+    for (const c of L.units) {
+      const b = c.lead ? byId.get(c.lead) : null;
+      if (!b || b.id === c.id) continue;
+      pairs.push(c, b); paired.add(c.id); paired.add(b.id);
+    }
     let h = '';
     for (const [r, label] of ROLES) {
-      const es = L.units.filter((e) => role(D(e.n)) === r);
+      const es = L.units.filter((e) => !paired.has(e.id) && role(D(e.n)) === r);
       if (es.length) h += `<p class="grp">${label} · ${es.reduce((z, e) => z + X.entryPts(DATA, L, e), 0)} pts</p>` + es.map(unitCard).join('');
+      if (r === 'char' && pairs.length) h += `<p class="grp">Attached characters · ${pairs.reduce((z, e) => z + X.entryPts(DATA, L, e), 0)} pts</p>` + pairs.map(unitCard).join('');
     }
     $('units').innerHTML = h;
   }

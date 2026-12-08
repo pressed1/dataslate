@@ -73,7 +73,7 @@
     if (!u) return [];
     const out = [];
     for (const d of detsFor(DATA, list).filter((d) => list.dets.includes(d.n))) {
-      if (Array.isArray(d.en)) { for (const x of d.en) if (eligible(DATA, list.fac, x, u)) out.push({n: x.n, pts: x.pts, det: d.n, up: !!x.up, pa: !!x.pa}); continue; }
+      if (Array.isArray(d.en)) { for (const x of d.en) if (eligible(DATA, list.fac, x, u)) out.push({n: x.n, pts: x.pts, det: d.n, up: !!x.up, pa: !!x.pa, d: x.d}); continue; }
       if (!isChar(u) || u.epic) continue;
       for (const e of d.e || []) {
         if (e.only && !e.only.every((w) => u.kw.some((k) => norm(k).includes(norm(w))))) continue;
