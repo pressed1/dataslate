@@ -52,6 +52,8 @@ function parseList(text) {
     let clean = line.replace(/^[•◦\-\*·+└├│┗┣╰─\s]+/, '');
     // "└ Leads: Allarus Custodians ×3 (270 pts)": a bodyguard unit led by the unit above
     const lm = clean.match(/^(?:leads?|leading|attached to|attached|bodyguard)\s*:\s*/i);
+    // "• Leading: Bloodletters" under a leader names the unit it leads
+    if (lm && /^leading/i.test(lm[0]) && cur && !ptsRe.test(clean)) { cur.leads = clean.slice(lm[0].length).replace(/\s*[\(\[].*$/, '').trim(); continue; }
     if (lm) clean = clean.slice(lm[0].length);
     const pm = clean.match(ptsRe);
     const upgrade = pm && /[\(\[]\s*\+/.test(clean);
@@ -81,6 +83,13 @@ function parseList(text) {
     }
     if (cur && (indented || !pm)) parseChild(cur, clean);
   }
+  // a leader's "Leading: X" line marks X as the unit it leads (same as "Leads:" on the bodyguard's line)
+  units.forEach((u, i) => {
+    if (!u.leads) return;
+    const want = norm(u.leads);
+    const j = units.findIndex((v, k) => k !== i && v.name && norm(v.name) === want && v.ledBy == null);
+    if (j >= 0) units[j].ledBy = i;
+  });
   for (const u of units) {
     const d = u.name ? ds(u.fac, u.name) : null;
     if (!u.models) u.models = u.childCount || (d ? (modelsForPts(d, u.pts) || minModels(d)) : 1);

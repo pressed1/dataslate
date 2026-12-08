@@ -242,7 +242,7 @@
 
 
   /* ---- leader -> bodyguard links: lt = [[faction, unit name], ...] ---- */
-  const FMT = 9;
+  const FMT = 10;
   const words = (s) => String(s).toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean)
     .map((w) => w.replace(/men$/, 'man').replace(/(?<=..)(es|s)$/, ''));
   function nameMatch(target, name) {
@@ -291,8 +291,8 @@
 
   /* ---- "gotchas": rules that catch opponents out, with the phases they matter in ---- */
   const GOTCHA = [
-    ['react', /(in|during) your opponent'?s (movement|charge|shooting|fight) phase[^.]*\b(normal move|can move|move up to|make a move|surge|redeploy|fall back|advance|set up)|when an enemy unit ends (a|its) [^.]{0,30}move within|ends? (a|its|their) (normal |charge |advance |fall back )?move within[^.]*\b(can|may) (make|move|use)|reactive move|agile manoeuvre/],
-    ['shoot', /overwatch|(after|when|each time) an enemy unit [^.]{0,60}\b(shot|selected (its|their) targets|declares a charge|ends a charge move)[^.]*\b(can|may) (shoot|make)|in your opponent'?s (shooting|charge|movement) phase[^.]*\bshoot/],
+    ['react', /(in|during) your opponent'?s (movement|charge|shooting|fight) phase[^.]*\b(normal move|can move|move up to|make a move|make an? [^.]{0,40}move|surge|redeploy|fall back|advance|set up)|when an enemy unit ends (a|its) [^.]{0,30}move within|ends? (a|its|their) (normal |charge |advance |fall back )?move within[^.]*\b(can|may) (make|move|use)|reactive move|agile manoeuvre/],
+    ['shoot', /overwatch|(after|when|each time) an enemy unit [^.]{0,60}\b(shot|selected (its|their) targets|declares a charge|ends a charge move)[^.]*\b(can|may) (shoot|make (an? )?(ranged )?attacks?)|in your opponent'?s (shooting|charge|movement) phase[^.]*\bshoot/],
     ['first', /fights first|fight on death|when (this|a) model (in this unit )?is destroyed[^.]*\b(fight|shoot)|(can|may) fight[^.]*\bbefore\b/],
     ['hit', /subtract 1 from the hit roll|-1 to (the )?hit|worsen the ballistic skill/],
     ['target', /cannot be (selected as the )?target|can only be (selected as the )?target|cannot be targeted|can only be targeted/],
