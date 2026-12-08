@@ -245,6 +245,18 @@
         <button class="btn ghost sm" type="button" data-a="rm" aria-label="Remove ${esc(e.n)}">Remove</button></div>
     </div>`;
   }
+  /* every unit goes in one category by its main type; Battleline and Infantry are separate */
+  const CATS = [['char', 'Characters'], ['attached', 'Attached characters'], ['battleline', 'Battleline'], ['infantry', 'Infantry'],
+    ['mounted', 'Mounted'], ['beast', 'Beasts'], ['swarm', 'Swarms'], ['monster', 'Monsters'], ['vehicle', 'Vehicles'],
+    ['titanic', 'Titanic'], ['trans', 'Dedicated transports'], ['other', 'Other datasheets']];
+  function catOf(u) {
+    if (!u) return 'other';
+    if (X.isChar(u)) return 'char';
+    if (X.kwHas(u, 'Battleline')) return 'battleline';
+    if (X.kwHas(u, 'Dedicated Transport')) return 'trans';
+    for (const k of ['titanic', 'monster', 'vehicle', 'mounted', 'beast', 'swarm', 'infantry']) if (X.kwHas(u, k.charAt(0).toUpperCase() + k.slice(1))) return k;
+    return 'other';
+  }
   function renderUnits() {
     if (!L.units.length) { $('units').innerHTML = '<div class="empty" style="margin-top:12px">No units yet. Pick a detachment, then tap the <b>+</b> button.</div>'; return; }
     // a leader and the unit it leads are shown together under Attached characters, right under Characters
@@ -255,11 +267,22 @@
       if (!b || b.id === c.id) continue;
       pairs.push(c, b); paired.add(c.id); paired.add(b.id);
     }
+    const closed = new Set(L.closed || []);
+    const head = (k, label, es) => {
+      const pts = es.reduce((z, e) => z + X.entryPts(DATA, L, e), 0);
+      return `<button type="button" class="grp-t" data-g="${k}" aria-expanded="${!closed.has(k)}"><span>${label} <span class="mut">${es.length}</span></span><span class="mut">${pts} pts ${closed.has(k) ? '▸' : '▾'}</span></button>`;
+    };
+    const body = (k, es) => (closed.has(k) ? '' : es.map(unitCard).join(''));
+    const by = {};
+    for (const e of L.units) if (!paired.has(e.id)) (by[catOf(D(e.n))] ||= []).push(e);
     let h = '';
-    for (const [r, label] of ROLES) {
-      const es = L.units.filter((e) => !paired.has(e.id) && role(D(e.n)) === r);
-      if (es.length) h += `<p class="grp">${label} · ${es.reduce((z, e) => z + X.entryPts(DATA, L, e), 0)} pts</p>` + es.map(unitCard).join('');
-      if (r === 'char' && pairs.length) h += `<p class="grp">Attached characters · ${pairs.reduce((z, e) => z + X.entryPts(DATA, L, e), 0)} pts</p>` + pairs.map(unitCard).join('');
+    for (const [k, label] of CATS) {
+      if (k === 'attached') {
+        if (pairs.length) h += head(k, label, pairs) + body(k, pairs);
+        continue;
+      }
+      const es = by[k] || [];
+      if (es.length) h += head(k, label, es) + body(k, es);
     }
     $('units').innerHTML = h;
   }
@@ -299,6 +322,8 @@
     en.wpc = !d.open; save();
   }, true);
   $('units').addEventListener('click', (e) => {
+    const g = e.target.closest('[data-g]');
+    if (g) { const set = new Set(L.closed || []); const k = g.dataset.g; set.has(k) ? set.delete(k) : set.add(k); L.closed = [...set]; save(); renderBody(); return; }
     const b = e.target.closest('[data-a]'); if (!b) return;
     const id = b.closest('[data-u]').dataset.u; const i = L.units.findIndex((x) => x.id === id); const en = L.units[i];
     if (b.dataset.a === 'size') { en.size = +b.dataset.i; save(); renderBody(); return; }
