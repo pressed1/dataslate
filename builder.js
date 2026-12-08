@@ -186,10 +186,11 @@
     return `<details class="gear wp"${wpOpen}><summary><span>Weapon profiles</span><span class="mut">${ws.length} profile${ws.length > 1 ? 's' : ''}</span></summary><div class="wtw"><table class="wt"><thead><tr><th>Weapon</th><th>Range</th><th>A</th><th>BS/WS</th><th>S</th><th>AP</th><th>D</th></tr></thead><tbody>${rows}</tbody></table></div><div class="row" style="margin-top:8px"><button type="button" class="btn ghost sm" data-a="copywp">Copy weapons</button></div></details>`;
   }
   /* a unit's own characteristics: M, T, Sv, W (per model), Ld, OC */
-  function statRow(u) {
-    const st = u.st || {};
-    const cell = (k, l) => `<div class="sv"><span>${l}</span><b>${esc(st[k] ?? '–')}</b></div>`;
-    return `<div class="stats" aria-label="Unit characteristics">${cell('M', 'M')}${cell('T', 'T')}${cell('SV', 'Sv')}${cell('W', 'W')}${cell('LD', 'Ld')}${cell('OC', 'OC')}</div>`;
+  /* characteristics as this entry has them: wargear and enhancement changes applied, improved values in green */
+  function statRow(u, mods = []) {
+    const r = X.applyStats(u.st || {}, mods, (u.df || {}).inv);
+    const cell = (k, l) => `<div class="sv"><span>${l}</span><b${r.up[k] ? ' class="up"' : ''}>${esc(r.txt[k])}</b></div>`;
+    return `<div class="stats" aria-label="Unit characteristics">${cell('M', 'M')}${cell('T', 'T')}${cell('SV', 'Sv')}${cell('W', 'W')}${cell('LD', 'Ld')}${cell('OC', 'OC')}${cell('INV', 'Inv')}</div>`;
   }
   /* classification tag: the first of these keywords the datasheet carries */
   function classOf(u) {
@@ -229,7 +230,7 @@
     const abTable = abRows || enhBlock ? `<details class="gear abil"${e.abc ? '' : ' open'}><summary><span>Abilities</span><span class="mut">${enhBlock ? 'with enhancement' : `${(u && u.as ? u.as.length : 0)}`}</span></summary>${enhBlock}${abRows}</details>` : '';
     return `<div class="u${e.lead ? ' led' : ''}${min ? ' min' : ''}" data-u="${esc(e.id)}">
       <div class="uh"><div class="n">${esc(e.n)}${cls ? `<span class="tag" style="background:var(--line);color:var(--ink)">${esc(cls)}</span>` : ''}${leader ? '<span class="tag" style="background:var(--line);color:var(--ink)">Attached</span>' : ''}${e.warlord ? '<span class="tag">Warlord</span>' : ''}${e.enh ? '<span class="tag" style="background:var(--line);color:var(--ink)">Enhanced</span>' : ''}</div><div class="p">${pts}<button type="button" class="chev" data-a="min" aria-expanded="${!min}" aria-label="${min ? 'Expand' : 'Minimise'} ${esc(e.n)}">${min ? '▾' : '▴'}</button></div><div class="sub">${esc(sub)}</div></div>
-      ${u ? statRow(u) : ''}
+      ${u ? statRow(u, X.effectsFor(DATA, L, u, e)) : ''}
       ${u && u.kw && u.kw.length ? `<p class="kws"><b>Keywords</b> ${esc(u.kw.join(', '))}</p>` : ''}
       ${u && u.p && u.p.length > 1 ? `<div class="sizes" role="group" aria-label="Unit size">${sizes}</div>` : ''}
       <div class="uc">

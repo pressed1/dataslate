@@ -255,5 +255,61 @@
     return l;
   }
   function shareLink(packed) { return new URL('builder.html', location.href).href.split('#')[0] + '#share=' + packed; }
-  window.Lists = {dispOptions, dispOf, pack, unpack, shareLink, sizeLines, priceFor, tableFor, copyIndex, optChoice, wargear, all, get, put, remove, blank, uid, ds, chapters, unitsFor, detsFor, enhFor, canLead, entryPts, entryModels, total, dpUsed, check, toText, SIZE, isChar, kwHas, norm};
+  /* stat changes a rule makes to the unit it's on (wargear or enhancement), read from its rules text.
+     Only sentences about the bearer or this unit count; enemy-facing rules are ignored. */
+  const STAT_WORDS = {'objective control': 'OC', oc: 'OC', leadership: 'LD', ld: 'LD', toughness: 'T', t: 'T', wounds: 'W', w: 'W', move: 'M', m: 'M', save: 'SV', sv: 'SV'};
+  const LOWER_BETTER = {LD: 1, SV: 1, INV: 1};
+  const numOf = (v) => { const m = String(v ?? '').match(/-?\d+(\.\d+)?/); return m ? +m[0] : null; };
+  function statMods(text) {
+    const out = [];
+    for (let s of String(text || '').split(/[\n.]+/)) {
+      s = s.replace(/^\s*[-•]\s*/, '').trim();
+      if (!s || !/bearer|this unit|this model|these models/i.test(s) || /enemy|opponent|until the end|once per|at the start|at the end|heal|regain|leading a unit/i.test(s)) continue;
+      const cond = /against ranged/i.test(s);
+      for (const m of s.matchAll(/\+(\d+)\s*(objective control|oc|leadership|ld|toughness|wounds|move|save|w|t|m|sv)\b|\badd (\d+) to (?:the )?(objective control|leadership|toughness|wounds|move|save)\b/gi)) {
+        const w = (m[2] || m[4]).toLowerCase(); out.push({k: STAT_WORDS[w], d: +(m[1] || m[3])});
+      }
+      for (const m of s.matchAll(/\b(?:has|have)\s+(?:an?\s+)?(move|wounds|toughness|save|leadership|objective control)\s+characteristic\s+of\s+([\d+"]+)/gi)) {
+        out.push({k: STAT_WORDS[m[1].toLowerCase()], set: numOf(m[2])});
+      }
+      for (const m of s.matchAll(/\b(\d)\+\s*(?:invulnerable save|insv)\b/gi)) out.push({k: 'INV', set: +m[1], cond});
+    }
+    return out.filter((m) => m.k && (m.set != null || m.d));
+  }
+  /* every stat change from the wargear and enhancement this unit entry has selected */
+  function effectsFor(DATA, list, u, e) {
+    const out = [];
+    const counts = sizeLines(u, entryModels(DATA, list, e));
+    u.L.forEach((l, li) => { if (!counts[li]) return; l.g.forEach((g, gi) => { const ch = optChoice(u, e, li, gi); if (ch >= 0 && g.o[ch].a) out.push(...statMods(g.o[ch].a)); }); });
+    const eh = e.enh ? enhFor(DATA, list, u).find((x) => x.n === e.enh) : null;
+    if (eh && eh.d) out.push(...statMods(eh.d));
+    return out;
+  }
+  /* base characteristics with the changes applied; `up` marks a stat that got better (green on the datasheet) */
+  function applyStats(st, mods, inv) {
+    const base = {M: numOf(st.M), T: numOf(st.T), SV: numOf(st.SV), W: numOf(st.W), LD: numOf(st.LD), OC: numOf(st.OC), INV: inv ?? null};
+    const v = {...base};
+    let star = false;
+    const setSeen = {};
+    for (const m of mods) {
+      if (m.set != null) {
+        const prev = setSeen[m.k];
+        v[m.k] = setSeen[m.k] = prev == null ? m.set : (LOWER_BETTER[m.k] ? Math.min(prev, m.set) : Math.max(prev, m.set));
+        if (m.k === 'INV' && m.cond) star = true;
+      }
+      else if (v[m.k] != null) v[m.k] += LOWER_BETTER[m.k] ? -m.d : m.d;
+    }
+    const orig = {M: st.M, T: st.T, SV: st.SV, W: st.W, LD: st.LD, OC: st.OC};
+    const txt = {}, up = {};
+    for (const k of Object.keys(base)) {
+      const sfx = k === 'M' ? '"' : (k === 'SV' || k === 'LD' || k === 'INV') ? '+' : '';
+      const changed = v[k] !== base[k];
+      txt[k] = v[k] == null ? (orig[k] ?? '–') : (changed ? v[k] + sfx : (k === 'INV' ? (v[k] + '+') : (orig[k] ?? v[k] + sfx)));
+      if (k === 'INV' && v[k] != null && !changed) txt[k] = v[k] + '+';
+      up[k] = changed && (base[k] == null || (LOWER_BETTER[k] ? v[k] < base[k] : v[k] > base[k]));
+    }
+    txt.INV = v.INV == null ? '–' : v.INV + '+' + (star ? '*' : '');
+    return {txt, up};
+  }
+  window.Lists = {dispOptions, dispOf, pack, unpack, shareLink, sizeLines, priceFor, tableFor, copyIndex, optChoice, wargear, all, get, put, remove, blank, uid, ds, chapters, unitsFor, detsFor, enhFor, canLead, entryPts, entryModels, total, dpUsed, check, toText, SIZE, isChar, kwHas, norm, statMods, effectsFor, applyStats};
 })();
