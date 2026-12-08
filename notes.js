@@ -1,5 +1,6 @@
 /* Patch notes: what changed in the app, and what changed in the datasheets on this phone */
 const APP_NOTES = [
+  {when: '8 Dec 2026 · Build 21', items: ['List Builder: each unit type has its own category (Characters, Attached characters, Battleline, Infantry, Mounted, Beasts, Swarms, Monsters, Vehicles, Titanic, Dedicated transports, Other); tap a category header to open or close it', 'List Builder: a datasheet lists its abilities; an enhancement or upgrade shows its rules text on the unit', 'List Builder: a leader and the unit it leads are grouped together under Attached characters']},
   {when: '8 Dec 2026 · Build 20', items: ['List Builder: tap the arrow on a unit to minimise it to its name, points and classification (Monster, Vehicle, Infantry, Character, Attached); weapon profiles open by default', 'List Builder: the points progress bar is removed; the total and limit still show']},
   {when: '7 Dec 2026 · Build 19', items: ['List Builder: each unit shows a weapon profile table (BS/WS, Range, A, S, AP, D, keywords) for its current wargear, and its characteristics (M, T, Sv, W, Ld, OC)', 'Home: the build number shows correctly again (it had been showing the map cache name)']},
   {when: '7 Dec 2026 · Build 18', items: ['Calculator: the result banner stays flush under the status bar when you scroll on iPhone, no more thin dark strip']},
