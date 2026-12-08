@@ -226,10 +226,11 @@
     const eh = e.enh ? enh.find((x) => x.n === e.enh) : null;
     const abRows = (u && u.as ? u.as : []).map((a) => `<div class="ab"><b>${esc(a.n)}</b>${a.d ? `<p>${esc(a.d)}</p>` : ''}</div>`).join('');
     const enhBlock = eh && eh.d ? `<div class="ab enh-ab"><b>${esc(eh.n)}</b> <span class="mut">+${eh.pts} pts</span><p>${esc(eh.d)}</p></div>` : '';
-    const abTable = abRows || enhBlock ? `<details class="gear abil"${enhBlock ? ' open' : ''}><summary><span>Abilities</span><span class="mut">${enhBlock ? 'with enhancement' : `${(u && u.as ? u.as.length : 0)}`}</span></summary>${enhBlock}${abRows}</details>` : '';
+    const abTable = abRows || enhBlock ? `<details class="gear abil"${e.abc ? '' : ' open'}><summary><span>Abilities</span><span class="mut">${enhBlock ? 'with enhancement' : `${(u && u.as ? u.as.length : 0)}`}</span></summary>${enhBlock}${abRows}</details>` : '';
     return `<div class="u${e.lead ? ' led' : ''}${min ? ' min' : ''}" data-u="${esc(e.id)}">
       <div class="uh"><div class="n">${esc(e.n)}${cls ? `<span class="tag" style="background:var(--line);color:var(--ink)">${esc(cls)}</span>` : ''}${leader ? '<span class="tag" style="background:var(--line);color:var(--ink)">Attached</span>' : ''}${e.warlord ? '<span class="tag">Warlord</span>' : ''}${e.enh ? '<span class="tag" style="background:var(--line);color:var(--ink)">Enhanced</span>' : ''}</div><div class="p">${pts}<button type="button" class="chev" data-a="min" aria-expanded="${!min}" aria-label="${min ? 'Expand' : 'Minimise'} ${esc(e.n)}">${min ? '▾' : '▴'}</button></div><div class="sub">${esc(sub)}</div></div>
       ${u ? statRow(u) : ''}
+      ${u && u.kw && u.kw.length ? `<p class="kws"><b>Keywords</b> ${esc(u.kw.join(', '))}</p>` : ''}
       ${u && u.p && u.p.length > 1 ? `<div class="sizes" role="group" aria-label="Unit size">${sizes}</div>` : ''}
       <div class="uc">
         ${canLeadAny && (leadable.length || curBad) ? `<label class="f">Leading<select data-k="lead">${leadOpts}</select></label>` : canLeadAny ? '<p class="note" style="margin:0;align-self:end">No unit in this list it can lead yet.</p>' : ''}
@@ -317,9 +318,11 @@
     save(); renderBody();
   });
   $('units').addEventListener('toggle', (ev) => {
-    const d = ev.target; if (!d.classList || !d.classList.contains('wp')) return;
+    const d = ev.target; if (!d.classList) return;
+    const isWp = d.classList.contains('wp'), isAb = d.classList.contains('abil'); if (!isWp && !isAb) return;
     const en = L.units.find((x) => x.id === (d.closest('[data-u]') || {}).dataset?.u); if (!en) return;
-    en.wpc = !d.open; save();
+    if (isWp) en.wpc = !d.open; else en.abc = !d.open;
+    save();
   }, true);
   $('units').addEventListener('click', (e) => {
     const g = e.target.closest('[data-g]');
