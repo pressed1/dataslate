@@ -516,6 +516,7 @@ function openSheet(pi, id) {
     ${extras.length ? `<p><b>${extras.map(esc).join(' · ')}</b></p>` : ''}
     ${wt(wl(0), false)}${wt(wl(1), true)}
     ${d.ld && d.ld.some((l) => l.length <= 70) ? `<p class="note"><b>Can lead:</b> ${esc(d.ld.filter((l) => l.length <= 70).join(', '))}</p>` : ''}
+    ${d.as && d.as.length ? `<details class="abil-d" open><summary><b>Abilities</b> <span class="mut">${d.as.length}</span></summary>${d.as.map((a) => `<p><b>${esc(a.n)}</b>${a.d ? ` ${esc(a.d)}` : ''}</p>`).join('')}</details>` : ''}
     <p class="note"><b>Keywords:</b> ${esc(d.kw.filter((k) => !/^faction:/i.test(k)).join(', '))}</p>
     <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" type="button" id="dBest">Best attacker vs this</button><button class="btn" id="dClose" type="button">Close</button></div>`;
   $('modal').hidden = false;

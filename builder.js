@@ -3,7 +3,7 @@
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const X = window.Lists;
-  let DATA = null, L = null, filter = 'all';
+  let DATA = null, L = null, filter = 'all', unitQ = '';
   const chName = (c) => String(c || '').replace(/([a-z])([A-Z])/g, '$1 $2');
   const facs = () => Object.keys(DATA.fac).filter((f) => DATA.units.some((u) => u.f === f)).sort();
   const D = (n) => X.ds(DATA, L.fac, n);
@@ -183,7 +183,7 @@
     const ws = idx.map((i) => u.w[i]).filter(Boolean);
     if (!ws.length) return '';
     const rows = ws.map((w) => `<tr><td><b>${esc(w.n)}</b>${w.kw ? `<div class="mut wkw">${esc(w.kw)}</div>` : ''}</td><td>${esc(w.r || '—')}</td><td>${esc(w.A)}</td><td>${w.k ? w.k + '+' : '—'}</td><td>${esc(w.S)}</td><td>${esc(w.AP)}</td><td>${esc(w.D)}</td></tr>`).join('');
-    return `<details class="gear wp"${wpOpen}><summary><span>Weapon profiles</span><span class="mut">${ws.length} profile${ws.length > 1 ? 's' : ''}</span></summary><div class="wtw"><table class="wt"><thead><tr><th>Weapon</th><th>Range</th><th>A</th><th>BS/WS</th><th>S</th><th>AP</th><th>D</th></tr></thead><tbody>${rows}</tbody></table></div></details>`;
+    return `<details class="gear wp"${wpOpen}><summary><span>Weapon profiles</span><span class="mut">${ws.length} profile${ws.length > 1 ? 's' : ''}</span></summary><div class="wtw"><table class="wt"><thead><tr><th>Weapon</th><th>Range</th><th>A</th><th>BS/WS</th><th>S</th><th>AP</th><th>D</th></tr></thead><tbody>${rows}</tbody></table></div><div class="row" style="margin-top:8px"><button type="button" class="btn ghost sm" data-a="copywp">Copy weapons</button></div></details>`;
   }
   /* a unit's own characteristics: M, T, Sv, W (per model), Ld, OC */
   function statRow(u) {
@@ -262,10 +262,12 @@
     if (!L.units.length) { $('units').innerHTML = '<div class="empty" style="margin-top:12px">No units yet. Pick a detachment, then tap the <b>+</b> button.</div>'; return; }
     // a leader and the unit it leads are shown together under Attached characters, right under Characters
     const byId = new Map(L.units.map((x) => [x.id, x]));
+    const hit = (e) => !unitQ || `${e.n} ${((D(e.n) || {}).kw || []).join(' ')}`.toLowerCase().includes(unitQ);
     const pairs = []; const paired = new Set();
     for (const c of L.units) {
       const b = c.lead ? byId.get(c.lead) : null;
       if (!b || b.id === c.id) continue;
+      if (!hit(c) && !hit(b)) { paired.add(c.id); paired.add(b.id); continue; }
       pairs.push(c, b); paired.add(c.id); paired.add(b.id);
     }
     const closed = new Set(L.closed || []);
@@ -275,7 +277,7 @@
     };
     const body = (k, es) => (closed.has(k) ? '' : es.map(unitCard).join(''));
     const by = {};
-    for (const e of L.units) if (!paired.has(e.id)) (by[catOf(D(e.n))] ||= []).push(e);
+    for (const e of L.units) if (!paired.has(e.id) && hit(e)) (by[catOf(D(e.n))] ||= []).push(e);
     let h = '';
     for (const [k, label] of CATS) {
       if (k === 'attached') {
@@ -288,6 +290,7 @@
     $('units').innerHTML = h;
   }
   $('lName').addEventListener('input', (e) => { L.name = e.target.value; save(); });
+  $('uq').addEventListener('input', (e) => { unitQ = e.target.value.trim().toLowerCase(); renderUnits(); });
   $('lFac').addEventListener('change', (e) => {
     if (L.units.length && !confirm('Changing faction removes the units and detachments in this list. Continue?')) { e.target.value = L.fac; return; }
     L.fac = e.target.value; L.chapter = ''; L.units = []; L.dets = []; save(); renderEdit();
@@ -329,6 +332,12 @@
     if (g) { const set = new Set(L.closed || []); const k = g.dataset.g; set.has(k) ? set.delete(k) : set.add(k); L.closed = [...set]; save(); renderBody(); return; }
     const b = e.target.closest('[data-a]'); if (!b) return;
     const id = b.closest('[data-u]').dataset.u; const i = L.units.findIndex((x) => x.id === id); const en = L.units[i];
+    if (b.dataset.a === 'copywp') {
+      const tbl = b.closest('details').querySelector('table.wt');
+      const rows = [...tbl.querySelectorAll('tr')].map((tr) => [...tr.children].map((c) => c.innerText.replace(/\s+/g, ' ').trim()).join('\t')).join('\n');
+      navigator.clipboard.writeText(`${en.n}\n${rows}`).then(() => toast('Weapons copied'), () => toast('Could not copy on this device'));
+      return;
+    }
     if (b.dataset.a === 'size') { en.size = +b.dataset.i; save(); renderBody(); return; }
     if (b.dataset.a === 'min') { en.min = !en.min; save(); renderBody(); return; }
     if (b.dataset.a === 'rm') { L.units.splice(i, 1); for (const x of L.units) if (x.lead === id) x.lead = ''; toast(`Removed ${en.n}`); }

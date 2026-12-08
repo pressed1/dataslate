@@ -140,13 +140,18 @@
   const dpUsed = (DATA, list) => detsFor(DATA, list).filter((d) => list.dets.includes(d.n)).reduce((z, d) => z + (+d.dp || 0), 0);
 
   /* problems worth flagging; "check" items depend on the event pack */
+  /* 11th-edition battle-size limits (Warhammer Community): Detachment Points, enhancements, unit limit */
+  const SIZE_LIMITS = {Incursion: {dp: 2, enh: 2, unit: 2}, 'Strike Force': {dp: 3, enh: 4, unit: 3}};
   function check(DATA, list) {
     const out = []; const pts = total(DATA, list);
     if (!list.fac) return out;
     if (pts > list.limit) out.push({lvl: 'bad', t: `${pts - list.limit} points over the ${list.limit}-point limit.`});
+    const size = list.limit <= 1000 ? 'Incursion' : list.limit <= 2000 ? 'Strike Force' : null;
+    const lim = size ? SIZE_LIMITS[size] : null;
+    if (!lim) out.push({lvl: 'warn', t: `Limits for ${list.limit}-point games aren’t in the app yet. Check the battle size rules.`});
     const dp = dpUsed(DATA, list);
     if (!list.dets.length) out.push({lvl: 'warn', t: 'No detachment picked.'});
-    if (dp > 3) out.push({lvl: 'bad', t: `Detachments use ${dp} DP; the limit is 3.`});
+    if (lim && dp > lim.dp) out.push({lvl: 'bad', t: `Detachments use ${dp} DP; the ${size} limit is ${lim.dp}.`});
     const uq = {}; for (const d of detsFor(DATA, list).filter((d) => list.dets.includes(d.n))) if (d.u) (uq[d.u] ||= []).push(d.n);
     for (const [k, ns] of Object.entries(uq)) if (ns.length > 1) out.push({lvl: 'bad', t: `Only one ${k} detachment is allowed: ${ns.join(', ')}.`});
     if (list.dets.length && !dispOf(DATA, list)) out.push({lvl: 'warn', t: 'No force disposition set.'});
@@ -155,8 +160,8 @@
     for (const [n, c] of Object.entries(counts)) {
       const u = ds(DATA, list.fac, n); if (!u) { out.push({lvl: 'bad', t: `${n} isn’t in the current datasheets.`}); continue; }
       if (u.epic && c > 1) out.push({lvl: 'bad', t: `${n} is an Epic Hero and can only be taken once.`});
-      const cap = kwHas(u, 'Battleline') || kwHas(u, 'Dedicated Transport') ? 6 : 3;
-      if (!u.epic && c > cap) out.push({lvl: 'warn', t: `${c}× ${n}: more than ${cap} of one datasheet. Check your event pack.`});
+      const cap = lim ? (kwHas(u, 'Battleline') ? lim.unit * 2 : lim.unit) : null;
+      if (lim && !u.epic && c > cap) out.push({lvl: 'bad', t: `${c}× ${n}: the ${size} limit is ${cap} of one datasheet${kwHas(u, 'Battleline') ? ' (Battleline doubles it)' : ''}.`});
     }
     const enh = {};
     for (const e of list.units) if (e.enh) {
@@ -167,6 +172,16 @@
     for (const [n, c] of Object.entries(enh)) if (c > 1) {
       const any = list.units.find((e) => e.enh === n); const u = any && ds(DATA, list.fac, any.n); const x = u && enhFor(DATA, list, u).find((y) => y.n === n);
       if (!x || !x.up || x.pa) out.push({lvl: 'bad', t: `${n} is taken ${c} times; it can only be taken once per army.`});
+    }
+    if (lim) {
+      // an Upgrade counts as one choice however many units carry it; its second and third copies don't count
+      let count = 0; const seenUp = new Set();
+      for (const e of list.units) if (e.enh) {
+        const u = ds(DATA, list.fac, e.n); const x = u && enhFor(DATA, list, u).find((y) => y.n === e.enh);
+        if (x && x.up) { if (seenUp.has(e.enh)) continue; seenUp.add(e.enh); }
+        count++;
+      }
+      if (count > lim.enh) out.push({lvl: 'bad', t: `${count} enhancements and upgrades: the ${size} limit is ${lim.enh}.`});
     }
     const wl = list.units.filter((e) => e.warlord).length;
     if (list.units.length && !wl) out.push({lvl: 'warn', t: 'No Warlord chosen.'});
