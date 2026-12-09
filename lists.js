@@ -39,7 +39,10 @@
     }
     return out;
   }
-  function canLead(leader, target) {
+  /* manual rules the dataset misses: enhancements that let the bearer lead units the datasheet doesn't list */
+  const ENH_LEADS = {'Wolf-Touched': [/^wulfen/i]};
+  function canLead(leader, target, enh) {
+    if (enh && ENH_LEADS[enh] && ENH_LEADS[enh].some((re) => re.test(target.n))) return true;
     if (Array.isArray(leader.lt)) return leader.lt.some(([f, n]) => f === target.f && n === target.n);
     const ts = leadTargets(leader); const n = norm(target.n);
     return ts.some((t) => n === t || n.startsWith(t) || t.startsWith(n));
@@ -83,14 +86,28 @@
     return out;
   }
   /* models per line for a squad size: minimums first, then fill the biggest lines, within group caps */
-  function sizeLines(u, models) {
+  /* models per line. lc (optional, per entry) fixes the count of a line the player set with +/-; other lines share the rest */
+  function sizeLines(u, models, lc) {
     const L = u.L || []; const c = L.map((l) => +l.mn || 0);
     const cap = {}; L.forEach((l) => { cap[l.a] = Math.max(cap[l.a] || 0, +l.cap || +l.mx || 0); });
+    const fixed = L.map((l, i) => lc && lc[i] != null);
+    let room0 = models;
+    L.forEach((l, i) => { if (!fixed[i]) return; c[i] = Math.min(Math.max(+lc[i] || 0, +l.mn || 0), +l.mx || 0, room0); room0 -= c[i]; });
     const gsum = (a) => L.reduce((z, l, i) => z + (l.a === a ? c[i] : 0), 0);
     let left = models - c.reduce((a, b) => a + b, 0);
-    const order = L.map((l, i) => i).sort((i, j) => (L[j].mx - L[j].mn) - (L[i].mx - L[i].mn) || i - j);
+    const order = L.map((l, i) => i).filter((i) => !fixed[i]).sort((i, j) => (L[j].mx - L[j].mn) - (L[i].mx - L[i].mn) || i - j);
     for (const pass of [0, 1]) for (const i of order) { if (left <= 0) break; const room = Math.min((pass ? cap[L[i].a] : L[i].mx) - c[i], cap[L[i].a] - gsum(L[i].a)); const add = Math.max(0, Math.min(room, left)); c[i] += add; left -= add; }
     return c;
+  }
+  /* +1 / -1 models on a loadout line: accepted only when the unit keeps its model count */
+  function stepLine(DATA, list, e, li, delta) {
+    const u = ds(DATA, list.fac, e.n); if (!u) return e;
+    const models = entryModels(DATA, list, e); const cur = sizeLines(u, models, e.lc);
+    const want = cur[li] + delta; if (want < 0) return e;
+    const lc = Object.assign({}, e.lc || {}); lc[li] = want;
+    const next = sizeLines(u, models, lc);
+    if (next[li] !== want || next.reduce((a, b) => a + b, 0) !== models) return e;
+    e.lc = lc; return e;
   }
   /* price table for the k-th copy (1-based) of a datasheet */
   function tableFor(u, k) {
@@ -106,21 +123,74 @@
   function optChoice(u, e, li, gi) { const k = li + '|' + gi; const g = u.L[li].g[gi]; if (e.opts && k in e.opts) return e.opts[k]; const d = g.o.findIndex((o) => o.d); return d >= 0 ? d : (g.mn > 0 ? 0 : -1); }
   /* chosen wargear as text, e.g. ["3x Castellan Axe", "1x Vexilla"] */
   /* chosen wargear with the number of models each choice covers */
+  /* how many of a line's models take each option of a group; the last slot is "None".
+     e.oc[line|group] holds explicit counts set with +/- (and by import); without it the single pick takes every model */
+  function optCounts(u, e, li, gi, n, size) {
+    const g = u.L[li].g[gi]; const k = li + '|' + gi; const nO = g.o.length; const none = nO;
+    const capOf = (oi) => { const o = g.o[oi]; let c = n; if (o.cap) c = Math.min(c, o.cap); if (o.per) c = Math.min(c, Math.floor(size / o.per) * (o.pm || 1)); return c; };
+    const base = g.o.findIndex((o) => o.d);
+    const home = base >= 0 ? base : none;
+    const out = new Array(nO + 1).fill(0);
+    const oc = e && e.oc && e.oc[k];
+    if (oc && oc.length === nO + 1) {
+      let left = n;
+      for (let i = 0; i < nO; i++) { if (i === home) continue; const c = Math.max(0, Math.min(+oc[i] || 0, capOf(i), left)); out[i] = c; left -= c; }
+      if (home !== none) { const c = Math.max(0, Math.min(+oc[none] || 0, left)); out[none] = c; left -= c; }
+      out[home] = left;
+      return out;
+    }
+    const ch = optChoice(u, e, li, gi);
+    if (ch >= 0 && ch < nO) { out[ch] = Math.min(n, capOf(ch)); }
+    else if (ch === -1 || ch === nO) out[none] = 0;
+    const got = out.reduce((a, b) => a + b, 0);
+    out[home] += n - got;
+    return out;
+  }
+  /* manual points the dataset doesn't carry, per model, on a loadout line (keyed by the line's name) */
+  const MANUAL_LINE_PTS = {'Thunderwolf Cavalry w/ Boltgun and Storm Shield': 5};
+  /* +1 / -1 on one option of a group: the change moves a model to or from the option's home row */
+  /* returns the new per-option counts for the group, or null when the step isn't allowed */
+  function stepOptU(u, e, li, gi, oi, delta, n, size) {
+    const g = u.L[li].g[gi]; const nO = g.o.length; const cur = optCounts(u, e, li, gi, n, size);
+    const base = g.o.findIndex((o) => o.d); const home = base >= 0 ? base : nO;
+    const next = cur.slice();
+    if (delta > 0) {
+      const o = oi < nO ? g.o[oi] : null;
+      if (o && o.cap && next[oi] + 1 > o.cap) return null;
+      if (o && o.per && next[oi] + 1 > Math.floor(size / o.per) * (o.pm || 1)) return null;
+      // a model moves from the home row when there is one, otherwise from any other row that has models
+      const src = oi !== home && next[home] > 0 ? home : next.findIndex((x, i) => i !== oi && x > 0);
+      if (src < 0) return null;
+      next[src]--; next[oi]++;
+    } else {
+      if (oi === home || next[oi] <= 0) return null;
+      next[oi]--; next[home]++;
+    }
+    return next;
+  }
+  function stepOpt(DATA, list, e, li, gi, oi, delta) {
+    const u = ds(DATA, list.fac, e.n); if (!u) return e;
+    const counts = sizeLines(u, entryModels(DATA, list, e), e.lc); const size = counts.reduce((a, b) => a + b, 0);
+    const next = stepOptU(u, e, li, gi, oi, delta, counts[li], size);
+    if (next) { e.oc = e.oc || {}; e.oc[li + '|' + gi] = next; }
+    return e;
+  }
   function gearLines(DATA, list, e) {
     const u = ds(DATA, list.fac, e.n); if (!u) return [];
-    const counts = sizeLines(u, entryModels(DATA, list, e)); const size = counts.reduce((a, b) => a + b, 0); const out = [];
+    const counts = sizeLines(u, entryModels(DATA, list, e), e.lc); const size = counts.reduce((a, b) => a + b, 0); const out = [];
     u.L.forEach((l, li) => {
       if (!counts[li]) return;
+      // a loadout line the player sized with +/- (min 0, no option groups) is its own wargear
+      if (l.mn === 0 && !l.g.length) { out.push({n: counts[li], o: {n: l.n, p: MANUAL_LINE_PTS[l.n] || 0}, d: false}); return; }
       l.g.forEach((g, gi) => {
-        const ch = optChoice(u, e, li, gi); if (ch < 0) return;
-        const o = g.o[ch]; let n = counts[li];
-        const cap0 = e.cnt && e.cnt[li + '|' + gi]; if (cap0 != null) n = Math.min(n, cap0);
-        if (o.cap) n = Math.min(n, o.cap); if (o.per) n = Math.min(n, Math.floor(size / o.per) * (o.pm || 1));
-        if (n > 0) out.push({n, o, d: !!o.d});
+        const cs = optCounts(u, e, li, gi, counts[li], size);
+        g.o.forEach((o, oi) => { const n = cs[oi]; if (n > 0) out.push({n, o, d: !!o.d}); });
       });
     });
     return out;
   }
+  /* chosen wargear as text, e.g. ["3x Castellan Axe", "1x Vexilla"] */
+  /* chosen wargear with the number of models each choice covers */
   /* chosen wargear as text, e.g. ["3x Castellan Axe", "1x Vexilla"] */
   function wargear(DATA, list, e) { return gearLines(DATA, list, e).map((x) => `${x.n}x ${x.o.n}`); }
   /* points for wargear changes: each option's points for each model that takes it; a default loadout is already in the base points */
@@ -198,7 +268,7 @@
       const L = ds(DATA, list.fac, e.n); const tgt = list.units.find((x) => x.id === e.lead); const T = tgt && ds(DATA, list.fac, tgt.n);
       if (!tgt) continue;
       const isSup = !!e.sup;
-      if (L && T && !canLead(L, T)) out.push({lvl: 'warn', t: `${e.n} doesn’t list ${tgt.n} as a unit it can ${isSup ? 'support' : 'lead'}.`});
+      if (L && T && !canLead(L, T, e.enh)) out.push({lvl: 'warn', t: `${e.n} doesn’t list ${tgt.n} as a unit it can ${isSup ? 'support' : 'lead'}.`});
       ((isSup ? sup : led)[e.lead] ||= []).push(L);
     }
     for (const [id, ls] of Object.entries(sup)) if (ls.length > 1) {
@@ -251,7 +321,8 @@
       if (e.opts && Object.keys(e.opts).length) x.o = e.opts; if (e.warlord) x.w = 1; if (e.enh) x.e = e.enh;
       if (e.lead) { const k = list.units.findIndex((y) => y.id === e.lead); if (k >= 0) x.l = k; }
       if (e.sup) x.s = 1;
-      if (e.cnt && Object.keys(e.cnt).length) x.n = e.cnt;
+      if (e.lc && Object.keys(e.lc).length) x.m = e.lc;
+      if (e.oc && Object.keys(e.oc).length) x.n = e.oc;
       if (Object.keys(x).length) a.push(x); return a; })};
     const raw = new TextEncoder().encode(JSON.stringify(o));
     if (typeof CompressionStream === 'function') { try { return '1' + b64u(await pipe(raw, new CompressionStream('deflate-raw'))); } catch (e) {} }
@@ -263,7 +334,7 @@
     const o = JSON.parse(new TextDecoder().decode(bytes));
     if (!o || o.v !== 1 || !Array.isArray(o.u)) throw new Error('That link doesn’t contain a Dataslate list.');
     const l = blank(o.f); l.name = o.n || ''; l.chapter = o.c || ''; l.limit = +o.l || 2000; l.dets = Array.isArray(o.d) ? o.d : []; l.disp = o.p || '';
-    l.units = o.u.map((a) => { const x = a[2] || {}; return {id: uid(), n: a[0], size: +a[1] || 0, opts: x.o || {}, warlord: !!x.w, enh: x.e || '', lead: '', sup: !!x.s, cnt: x.n || {}, _l: x.l}; });
+    l.units = o.u.map((a) => { const x = a[2] || {}; return {id: uid(), n: a[0], size: +a[1] || 0, opts: x.o || {}, warlord: !!x.w, enh: x.e || '', lead: '', sup: !!x.s, oc: x.n || {}, lc: x.m || null, _l: x.l}; });
     l.units.forEach((e) => { if (e._l != null && l.units[e._l]) e.lead = l.units[e._l].id; delete e._l; });
     return l;
   }
@@ -292,7 +363,7 @@
   /* every stat change from the wargear and enhancement this unit entry has selected */
   function effectsFor(DATA, list, u, e) {
     const out = [];
-    const counts = sizeLines(u, entryModels(DATA, list, e));
+    const counts = sizeLines(u, entryModels(DATA, list, e), e.lc);
     u.L.forEach((l, li) => { if (!counts[li]) return; l.g.forEach((g, gi) => { const ch = optChoice(u, e, li, gi); if (ch >= 0 && g.o[ch].a) out.push(...statMods(g.o[ch].a)); }); });
     const eh = e.enh ? enhFor(DATA, list, u).find((x) => x.n === e.enh) : null;
     if (eh && eh.d) out.push(...statMods(eh.d));
@@ -324,5 +395,5 @@
     txt.INV = v.INV == null ? '–' : v.INV + '+' + (star ? '*' : '');
     return {txt, up};
   }
-  window.Lists = {dispOptions, dispOf, pack, unpack, shareLink, sizeLines, priceFor, tableFor, copyIndex, optChoice, wargear, gearLines, gearPts, all, get, put, remove, blank, uid, ds, chapters, unitsFor, detsFor, enhFor, canLead, entryPts, entryModels, total, dpUsed, check, toText, SIZE, isChar, kwHas, norm, statMods, effectsFor, applyStats};
+  window.Lists = {optCounts, stepOptU, stepOpt, stepLine, sizeLines, dispOptions, dispOf, pack, unpack, shareLink, priceFor, tableFor, copyIndex, optChoice, wargear, gearLines, gearPts, all, get, put, remove, blank, uid, ds, chapters, unitsFor, detsFor, enhFor, canLead, entryPts, entryModels, total, dpUsed, check, toText, SIZE, isChar, kwHas, norm, statMods, effectsFor, applyStats};
 })();

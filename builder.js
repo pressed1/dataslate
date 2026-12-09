@@ -78,34 +78,47 @@
     r.units.forEach((u, k) => {
       const d = u.name ? X.ds(DATA, fac, u.name) : null;
       if (!d) { missed.push(u.typed || u.name || 'a unit'); return; }
-      const e = {id: X.uid(), n: d.n, size: 0, warlord: !!u.warlord, enh: '', lead: '', opts: {}, cnt: {}};
+      const e = {id: X.uid(), n: d.n, size: 0, warlord: !!u.warlord, enh: '', lead: '', opts: {}, oc: {}, lc: null};
       const tiers = d.p || [];
       let si = tiers.findIndex((t) => +t[0] === +u.models);
       if (si < 0) si = tiers.findIndex((t) => +t[1] === +u.pts);
       if (si < 0 && tiers.length) { let best = 0; tiers.forEach((t, i) => { if (Math.abs(t[0] - u.models) < Math.abs(tiers[best][0] - u.models)) best = i; }); si = best; }
       e.size = Math.max(0, si);
       l.units.push(e); map[k] = e;
-      // wargear: pick the option named in the list's gear lines
+      // wargear: pick the option named in the list's gear lines. An option named "A and B" is picked when the list names both parts
       const gear = (u.gear || []).map(n).join(' | ');
-      // singular/plural don't matter: "2x Ectoplasma Cannon" is the option "2 ectoplasma cannons"
-      const sg = (x) => x.replace(/s\b/g, '');
-      const gearS = sg(gear);
+      // words keep their spaces here so "A and B" can be split; singular/plural don't matter ("2x Ectoplasma Cannon" = "2 ectoplasma cannons")
+      const nw = (x) => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/s\b/g, '');
+      const rawGear = (u.gear || []).map((x) => String(x).toLowerCase().replace(/\s+/g, ' ').trim());
+      const gearW = nw(rawGear.join(' | '));
+      const hasPart = (on) => gearW.includes(on) || (on.includes(' and ') && on.split(' and ').every((p) => gearW.includes(p.trim())));
       d.L.forEach((ln, li) => ln.g.forEach((g, gi) => {
         let pick = -1, len = 0;
-        g.o.forEach((o, oi) => { const on = sg(n(o.n)); if (on.length > len && gearS.includes(on)) { pick = oi; len = on.length; } });
+        g.o.forEach((o, oi) => { const on = nw(o.n); if (on.length > len && hasPart(on)) { pick = oi; len = on.length; } });
         if (pick >= 0) e.opts[li + '|' + gi] = pick;
       }));
-      // "7x Storm Shield and Thunder Hammer": one group can't split a line, so the count caps how many models take it
+      // counts from the list: "7x Storm Shield and Thunder Hammer" (one line), "Thunder Hammer x7" + "Storm Shield x7" (parts),
+      // or "3x Thunderwolf Cavalry w/ Boltgun and Storm Shield" (a loadout line). Each count is used once.
+      const rem = {};
+      for (const item of rawGear) {
+        const m1 = item.match(/^(\d+)\s*[x×]\s*(.+)$/), m2 = item.match(/^(.+?)\s*[x×]\s*(\d+)$/);
+        const k = m1 ? +m1[1] : m2 ? +m2[2] : 0; const name = nw(m1 ? m1[2] : m2 ? m2[1] : '');
+        if (!k || !name) continue;
+        rem[name] = (rem[name] || 0) + k;
+        // a loadout line named in the list is fixed to that many models
+        d.L.forEach((ln, li) => { if (!ln.g.length && n(ln.n) === n(name)) e.lc = Object.assign({}, e.lc || {}, {[li]: k}); });
+      }
       const lineN = X.sizeLines(d, u.models || 0);
-      (u.gear || []).map(n).forEach((item) => {
-        const m = item.match(/^(\d+)\s*[x×]\s*(.+)$/); if (!m) return;
-        let left = +m[1]; const want = sg(m[2]);
-        d.L.forEach((ln, li) => ln.g.forEach((g, gi) => {
-          const k = li + '|' + gi; if (left <= 0 || !(k in e.opts)) return;
-          if (sg(n(g.o[e.opts[k]].n)) !== want) return;
-          const c = Math.min(left, lineN[li] || 0); if (c > 0) { e.cnt[k] = (e.cnt[k] || 0) + c; left -= c; }
-        }));
-      });
+      d.L.forEach((ln, li) => ln.g.forEach((g, gi) => {
+        const k = li + '|' + gi; if (!(k in e.opts)) return;
+        const on = nw(g.o[e.opts[k]].n);
+        const names = rem[on] != null ? [on] : on.includes(' and ') ? on.split(' and ').map((x) => x.trim()) : [];
+        if (!names.length || names.some((x) => !(rem[x] > 0))) return;
+        const c = Math.min(lineN[li] || 0, ...names.map((x) => rem[x]));
+        if (c <= 0) return;
+        names.forEach((x) => { rem[x] -= c; });
+        const arr = e.oc[k] || new Array(g.o.length + 1).fill(0); arr[e.opts[k]] += c; e.oc[k] = arr;
+      }));
       e._enh = u.enh; e._gear = gear;
     });
     // enhancements need the detachments set first
@@ -188,12 +201,12 @@
   /* weapon profiles this unit carries with its current wargear choices */
   function weaponTable(u, e) {
     const wpOpen = e.wpc ? '' : ' open';
-    const counts = X.sizeLines(u, X.entryModels(DATA, L, e)); const idx = [];
+    const counts = X.sizeLines(u, X.entryModels(DATA, L, e), e.lc); const idx = [];
     const add = (i) => { if (!idx.includes(i)) idx.push(i); };
     u.L.forEach((l, li) => {
       if (!counts[li]) return;
       (l.d || []).forEach(add);
-      l.g.forEach((g, gi) => { const ch = X.optChoice(u, e, li, gi); if (ch >= 0) (g.o[ch].w || []).forEach(add); });
+      l.g.forEach((g, gi) => { const cs = X.optCounts(u, e, li, gi, counts[li], X.entryModels(DATA, L, e)); g.o.forEach((o, oi) => { if (cs[oi] > 0) (o.w || []).forEach(add); }); });
     });
     const ws = idx.map((i) => u.w[i]).filter(Boolean);
     if (!ws.length) return '';
@@ -214,6 +227,9 @@
     const hit = ['character', 'titanic', 'monster', 'vehicle', 'mounted', 'beast', 'swarm', 'infantry'].find((c) => kw.includes(c));
     return hit ? hit.replace(/^./, (c) => c.toUpperCase()) : '';
   }
+  function stepRow(label, n, key) {
+    return `<div class="opt-row"><span class="ol">${label}</span><span class="stp"><button type="button" class="btn ghost sm" data-a="ostep" data-k="${key}" data-d="-1" aria-label="Remove one">−</button><b class="sn">${n}</b><button type="button" class="btn ghost sm" data-a="ostep" data-k="${key}" data-d="1" aria-label="Add one">+</button></span></div>`;
+  }
   function unitCard(e) {
     const u = D(e.n); const pts = X.entryPts(DATA, L, e); const m = X.entryModels(DATA, L, e);
     const leader = L.units.find((x) => x.lead === e.id && !x.sup);
@@ -221,19 +237,26 @@
     const ch = u && X.isChar(u);
     const k = X.copyIndex(L, e);
     const sizes = (u && u.p || []).map((t, i) => `<button type="button" class="size${i === (e.size || 0) ? ' on' : ''}" aria-pressed="${i === (e.size || 0)}" data-a="size" data-i="${i}"><b>${t[0]}</b> model${t[0] > 1 ? 's' : ''}<span>${X.priceFor(u, +t[0], k)} pts</span></button>`).join('');
-    const counts = u ? X.sizeLines(u, m) : [];
-    const gearRows = u ? u.L.map((l, li) => (!counts[li] || !l.g.length) ? '' : `<div class="gl"><div class="gln">${esc(l.n)} <span class="mut">×${counts[li]}</span></div><div class="uc" style="margin-top:4px">${l.g.map((g, gi) => {
-      const ch = X.optChoice(u, e, li, gi);
-      const opts = (g.mn > 0 ? '' : `<option value="-1"${ch < 0 ? ' selected' : ''}>None</option>`) + g.o.map((o, oi) => `<option value="${oi}"${oi === ch ? ' selected' : ''}>${esc(o.n)}${o.p && !o.d ? ` (+${o.p} pts)` : ''}${o.cap ? ` (max ${o.cap})` : o.per ? ` (${o.pm || 1} per ${o.per})` : ''}</option>`).join('');
-      return `<label class="f">${esc(g.n)}<select data-k="opt" data-o="${li}|${gi}">${opts}</select></label>`;
-    }).join('')}</div></div>`).join('') : '';
+    const counts = u ? X.sizeLines(u, m, e.lc) : [];
+    const gearRows = u ? u.L.map((l, li) => {
+      if (!l.g.length && l.mn !== 0) return '';
+      if (!counts[li] && l.mn !== 0) return '';
+      const lineRow = l.mn === 0 ? stepRow(`${esc(l.n)}`, counts[li], `L|${li}`) : `<div class="gln">${esc(l.n)} <span class="mut">×${counts[li]}</span></div>`;
+      const groups = l.g.map((g, gi) => {
+        const cs = X.optCounts(u, e, li, gi, counts[li], m);
+        const rows = g.o.map((o, oi) => stepRow(`${esc(o.n)}${o.p && !o.d ? ` <span class="mut">+${o.p} pts</span>` : ''}${o.cap ? ` <span class="mut">max ${o.cap}</span>` : o.per ? ` <span class="mut">${o.pm || 1} per ${o.per}</span>` : ''}`, cs[oi], `${li}|${gi}|${oi}`));
+        if (g.mn <= 0) rows.push(stepRow('None', cs[g.o.length], `${li}|${gi}|${g.o.length}`));
+        return `<div class="grp-opts"><div class="mut">${esc(g.n)}</div>${rows.join('')}</div>`;
+      }).join('');
+      return `<div class="gl">${lineRow}${groups}</div>`;
+    }).join('') : '';
     const gearTxt = u ? X.wargear(DATA, L, e) : [];
     const wpTable = u ? weaponTable(u, e) : '';
     const enh = u ? X.enhFor(DATA, L, u) : [];
     const enhOpts = `<option value="">None</option>` + enh.map((x) => `<option value="${esc(x.n)}"${x.n === e.enh ? ' selected' : ''}>${esc(x.n)} · +${x.pts} pts${x.up ? ' (upgrade)' : ''}</option>`).join('') + (e.enh && !enh.some((x) => x.n === e.enh) ? `<option selected value="${esc(e.enh)}">${esc(e.enh)} (not available)</option>` : '');
     const canLeadAny = ch && ((u.lt && u.lt.length) || (u.ld && u.ld.length));
     const targets = canLeadAny ? L.units.filter((x) => x.id !== e.id && !X.isChar(D(x.n) || {})) : [];
-    const leadable = targets.filter((x) => { const T = D(x.n); return T && X.canLead(u, T); });
+    const leadable = targets.filter((x) => { const T = D(x.n); return T && X.canLead(u, T, e.enh); });
     const curBad = e.lead && !leadable.some((x) => x.id === e.lead) ? L.units.find((x) => x.id === e.lead) : null;
     const dupNo = (x) => L.units.filter((y) => y.n === x.n).length > 1 ? ` (${L.units.filter((y) => y.n === x.n).indexOf(x) + 1})` : '';
     const leadOpts = `<option value="">${e.sup ? 'Not supporting a unit' : 'Not leading a unit'}</option>` + leadable.map((x) => `<option value="${esc(x.id)}"${x.id === e.lead ? ' selected' : ''}>${esc(x.n)}${dupNo(x)}</option>`).join('') + (curBad ? `<option value="${esc(curBad.id)}" selected>${esc(curBad.n)} (can’t lead)</option>` : '');
@@ -329,9 +352,7 @@
   });
   $('units').addEventListener('change', (e) => {
     const card = e.target.closest('[data-u]'); const k = e.target.dataset.k; if (!card || !k) return;
-    if (k === 'opt') { const en = L.units.find((x) => x.id === card.dataset.u); (en.opts ||= {})[e.target.dataset.o] = +e.target.value; save(); renderBody(); const g = document.querySelector(`[data-u="${card.dataset.u}"] .gear`); if (g) g.open = true; return; }
     const en = L.units.find((x) => x.id === card.dataset.u);
-    if (k === 'opt') { (en.opts ||= {})[e.target.dataset.o] = +e.target.value; }
     if (k === 'enh') en.enh = e.target.value;
     if (k === 'lead') en.lead = e.target.value;
     if (k === 'sup') en.sup = e.target.checked;
@@ -357,6 +378,7 @@
       return;
     }
     if (b.dataset.a === 'size') { en.size = +b.dataset.i; save(); renderBody(); return; }
+    if (b.dataset.a === 'ostep') { const parts = b.dataset.k.split('|'); if (parts[0] === 'L') X.stepLine(DATA, L, en, +parts[1], +b.dataset.d); else { const [li, gi, oi] = parts.map(Number); X.stepOpt(DATA, L, en, li, gi, oi, +b.dataset.d); } save(); renderBody(); const g = document.querySelector(`[data-u="${id}"] .gear`); if (g) g.open = true; return; }
     if (b.dataset.a === 'min') { en.min = !en.min; save(); renderBody(); return; }
     if (b.dataset.a === 'rm') { L.units.splice(i, 1); for (const x of L.units) if (x.lead === id) x.lead = ''; toast(`Removed ${en.n}`); }
     if (b.dataset.a === 'copy') { L.units.splice(i + 1, 0, {id: X.uid(), n: en.n, size: en.size || 0, opts: Object.assign({}, en.opts || {}), warlord: false, enh: '', lead: ''}); toast(`Added another ${en.n}`); }
@@ -364,7 +386,7 @@
       const leader = L.units.find((x) => x.lead === id);
       const u = D(en.n); const tgt = u && X.isChar(u) && en.lead ? L.units.find((x) => x.id === en.lead) : null;
       const unit = tgt ? tgt.n : en.n, lead = tgt ? en.n : (leader ? leader.n : '');
-      try { localStorage.setItem('dataslate-handoff', JSON.stringify({fac: L.fac, unit, leader: lead, phase: 'shoot', models: X.entryModels(DATA, L, tgt || en), detachment: L.dets.join(' + '), opts: Object.fromEntries([tgt || en, tgt ? en : leader].filter(Boolean).map((x) => [x.n, x.opts || {}]))})); } catch (err) {}
+      try { localStorage.setItem('dataslate-handoff', JSON.stringify({fac: L.fac, unit, leader: lead, phase: 'shoot', models: X.entryModels(DATA, L, tgt || en), detachment: L.dets.join(' + '), opts: Object.fromEntries([tgt || en, tgt ? en : leader].filter(Boolean).map((x) => [x.n, x.opts || {}])), oc: Object.fromEntries([tgt || en, tgt ? en : leader].filter(Boolean).map((x) => [x.n, x.oc || {}]))})); } catch (err) {}
       save(); location.href = 'calc.html'; return;
     }
     save(); renderBody();

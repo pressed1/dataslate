@@ -9,7 +9,7 @@ let DATA = null, byFac = {}, last = null;
 
 const S = {
   fac: 'Imperial Knights', unit: 'Knight Gallant', leader: '', phase: 'fight',
-  lines: {}, opts: {}, off: {}, on: {},
+  lines: {}, opts: {}, oc: {}, off: {}, on: {},
   dets: [], army: {}, auras: [], ab: {}, strat: '', enh: '', situ: false,
   tfac: 'Adeptus Astartes', tunit: "Lion El'Jonson", t: null,
   sit: {half: true, charged: true, stat: true}
@@ -45,20 +45,27 @@ function lineCount(u, li) { const k = u.n + '|' + li; return S.lines[k] ?? u.L[l
 function optChoice(u, li, gi) { const k = u.n + '|' + li + '|' + gi; const g = u.L[li].g[gi]; if (k in S.opts) return S.opts[k]; const d = g.o.findIndex((o) => o.d); return d >= 0 ? d : (g.mn > 0 ? 0 : -1); }
 function unitModels(u) { const tot = {}; u.L.forEach((l, i) => { tot[l.a] = (tot[l.a] || 0) + lineCount(u, i); }); return Object.values(tot).reduce((a, b) => a + b, 0); }
 
-/* weapons each model of a line carries, split by option caps */
+/* per-option counts for one unit, in the shape Lists.optCounts reads */
+function unitEnt(u) {
+  const e = {opts: {}, oc: {}};
+  u.L.forEach((l, li) => l.g.forEach((g, gi) => { const k = u.n + '|' + li + '|' + gi, kk = li + '|' + gi; if (k in S.opts) e.opts[kk] = S.opts[k]; if (S.oc && S.oc[k]) e.oc[kk] = S.oc[k]; }));
+  return e;
+}
+/* weapons each model of a line carries: each group's option counts split the line's models */
 function lineSlots(u, li) {
-  const l = u.L[li]; const n = lineCount(u, li); const size = unitModels(u);
+  const l = u.L[li]; const n = lineCount(u, li); const size = unitModels(u); const ent = unitEnt(u);
   let slots = [{c: n, w: l.d.slice()}];
   l.g.forEach((g, gi) => {
-    const ch = optChoice(u, li, gi); const next = [];
+    const take = window.Lists.optCounts(u, ent, li, gi, n, size);
+    const home = g.o.findIndex((o) => o.d); const hw = home >= 0 ? g.o[home].w : [];
+    const next = [];
     for (const s of slots) {
-      if (ch < 0) { next.push(s); continue; }
-      const o = g.o[ch]; let cap = s.c;
-      if (o.cap) cap = Math.min(cap, o.cap);
-      if (o.per) cap = Math.min(cap, Math.floor(size / o.per) * (o.pm || 1));
-      const di = g.o.findIndex((x) => x.d); const fb = di >= 0 && di !== ch ? g.o[di].w : (g.mn > 0 ? g.o[0].w : []);
-      if (cap > 0) next.push({c: cap, w: s.w.concat(o.w)});
-      if (s.c - cap > 0) next.push({c: s.c - cap, w: s.w.concat(fb)});
+      let left = s.c;
+      for (let oi = 0; oi <= g.o.length && left > 0; oi++) {
+        const t = Math.min(left, take[oi]);
+        if (t > 0) { take[oi] -= t; left -= t; next.push({c: t, w: s.w.concat(oi < g.o.length ? g.o[oi].w : [])}); }
+      }
+      if (left > 0) next.push({c: left, w: s.w.concat(hw)});
     }
     slots = next;
   });
@@ -242,14 +249,18 @@ function renderLoadout() {
     u.L.forEach((l, li) => {
       const n = lineCount(u, li);
       const groups = l.g.map((g, gi) => {
-        const ch = optChoice(u, li, gi);
-        const opts = (g.mn > 0 ? '' : opt(-1, 'None', ch < 0)) + g.o.map((o, oi) => opt(oi, o.n + (o.cap ? ` (max ${o.cap})` : o.per ? ` (${o.pm || 1} per ${o.per})` : ''), oi === ch)).join('');
-        return `<label class="f sm"><span>${esc(g.n)}</span><select data-u="${esc(u.n)}" data-li="${li}" data-gi="${gi}">${opts}</select></label>`;
+        const cs = window.Lists.optCounts(u, unitEnt(u), li, gi, n, unitModels(u));
+        const rows = g.o.map((o, oi) => cRow(`${o.n}${o.cap ? ` (max ${o.cap})` : o.per ? ` (${o.pm || 1} per ${o.per})` : ''}`, cs[oi], `${u.n}|${li}|${gi}|${oi}`)).join('');
+        const none = g.mn > 0 ? '' : cRow('None', cs[g.o.length], `${u.n}|${li}|${gi}|${g.o.length}`);
+        return `<div class="grp-opts"><div class="mut">${esc(g.n)}</div>${rows}${none}</div>`;
       }).join('');
       html.push(`<div class="mline"><label class="f cnt"><span>${esc(l.n)}</span><input type="number" min="${l.mn}" max="${l.mx}" value="${n}" data-u="${esc(u.n)}" data-li="${li}" data-cnt></label>${groups}</div>`);
     });
   }
   $('loadout').innerHTML = html.join('');
+}
+function cRow(label, c, key) {
+  return `<div class="opt-row"><span class="ol">${label}</span><span class="stp"><button type="button" class="btn ghost sm" data-cstep="${esc(key)}" data-d="-1" aria-label="Remove one">−</button><b class="sn">${c}</b><button type="button" class="btn ghost sm" data-cstep="${esc(key)}" data-d="1" aria-label="Add one">+</button></span></div>`;
 }
 function ptsOf(u) { if (!u.p || !u.p.length) return ''; return window.Lists.priceFor(u, unitModels(u), 1); }
 function setSize(u, models) { const cs = window.Lists.sizeLines(u, models); cs.forEach((n, li) => { S.lines[u.n + '|' + li] = n; }); }
@@ -345,8 +356,16 @@ function bind() {
   document.querySelectorAll('[data-phase]').forEach((b) => b.addEventListener('click', () => { S.phase = b.dataset.phase; S.strat = ''; renderAttacker(); renderBuffs(); run(); }));
   $('loadout').addEventListener('change', (e) => {
     const el = e.target; const k = el.dataset.u + '|' + el.dataset.li;
-    if ('cnt' in el.dataset) S.lines[k] = Math.max(+el.min, Math.min(+el.max, +el.value || 0)); else S.opts[k + '|' + el.dataset.gi] = +el.value;
+    if ('cnt' in el.dataset) S.lines[k] = Math.max(+el.min, Math.min(+el.max, +el.value || 0));
     renderLoadout(); run();
+  });
+  $('loadout').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cstep]'); if (!b) return;
+    const [un, li, gi, oi] = b.dataset.cstep.split('|');
+    const hit = parts().find(([x]) => x.n === un); if (!hit) return;
+    const u = hit[0]; const ent = unitEnt(u);
+    const next = window.Lists.stepOptU(u, ent, +li, +gi, +oi, +b.dataset.d, lineCount(u, +li), unitModels(u));
+    if (next) { S.oc = S.oc || {}; S.oc[`${un}|${li}|${gi}`] = next; renderLoadout(); run(); }
   });
   $('wlist').addEventListener('change', (e) => { const g = e.target.dataset.gk; if (g) { S.on[g] = e.target.checked ? e.target.dataset.wi : ''; run(); } });
   $('buffs').addEventListener('change', (e) => {
@@ -392,11 +411,13 @@ async function load() {
   DATA = await window.DataStore.ensure($('loading'));
   for (const u of DATA.units) (byFac[u.f] ||= []).push(u);
   try { const s = JSON.parse(localStorage.getItem('wh40k-calc2') || 'null'); if (s && findUnit(s.fac, s.unit)) Object.assign(S, s); } catch (e) {}
+  S.oc = S.oc || {};
   let ho = null; try { ho = JSON.parse(localStorage.getItem('dataslate-handoff') || 'null'); localStorage.removeItem('dataslate-handoff'); } catch (e) {}
   if (ho && findUnit(ho.fac, ho.unit)) {
-    Object.assign(S, {fac: ho.fac, unit: ho.unit, leader: ho.leader || '', phase: ho.phase === 'fight' ? 'fight' : 'shoot', dets: [], army: {}, auras: [], strat: '', enh: '', lines: {}, opts: {}, off: {}, on: {}});
+    Object.assign(S, {fac: ho.fac, unit: ho.unit, leader: ho.leader || '', phase: ho.phase === 'fight' ? 'fight' : 'shoot', dets: [], army: {}, auras: [], strat: '', enh: '', lines: {}, opts: {}, oc: {}, off: {}, on: {}});
     const u = findUnit(ho.fac, ho.unit); if (u && ho.models) { if (u.L.length === 1) S.lines[u.n + '|0'] = Math.max(u.L[0].mn, Math.min(u.L[0].mx, ho.models)); else setSize(u, ho.models); }
     if (ho.opts) for (const [un, o] of Object.entries(ho.opts)) for (const [k, v] of Object.entries(o || {})) S.opts[un + '|' + k] = v;
+    if (ho.oc) for (const [un, o] of Object.entries(ho.oc)) for (const [k, v] of Object.entries(o || {})) S.oc[un + '|' + k] = v;
     const F = DATA.fac[ho.fac]; if (F && ho.detachment) S.dets = F.dets.filter((d) => ho.detachment.split('+').some((x) => x.trim() === d.n)).map((d) => d.n);
     const tu = findUnit(ho.tfac, ho.tunit); if (tu) { S.tfac = ho.tfac; S.tunit = ho.tunit; S.t = targetFromUnit(tu); if (ho.tmodels) S.t.N = ho.tmodels; }
   }
