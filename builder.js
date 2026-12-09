@@ -210,7 +210,7 @@
     });
     const ws = idx.map((i) => u.w[i]).filter(Boolean);
     if (!ws.length) return '';
-    const rows = ws.map((w) => `<tr><td><b>${esc(w.n)}</b>${w.kw ? `<div class="mut wkw">${esc(w.kw)}</div>` : ''}</td><td>${esc(w.r || '—')}</td><td>${esc(w.A)}</td><td>${w.k ? w.k + '+' : '—'}</td><td>${esc(w.S)}</td><td>${esc(w.AP)}</td><td>${esc(w.D)}</td></tr>`).join('');
+    const rows = ws.map((w) => `<tr><td><b>${esc(w.n)}</b>${w.kw ? `<div class="mut wkw">${window.Keywords.html(w.kw)}</div>` : ''}</td><td>${esc(w.r || '—')}</td><td>${esc(w.A)}</td><td>${w.k ? w.k + '+' : '—'}</td><td>${esc(w.S)}</td><td>${esc(w.AP)}</td><td>${esc(w.D)}</td></tr>`).join('');
     return `<details class="gear wp"${wpOpen}><summary><span>Weapon profiles</span><span class="mut">${ws.length} profile${ws.length > 1 ? 's' : ''}</span></summary><div class="wtw"><table class="wt"><thead><tr><th>Weapon</th><th>Range</th><th>A</th><th>BS/WS</th><th>S</th><th>AP</th><th>D</th></tr></thead><tbody>${rows}</tbody></table></div><div class="row" style="margin-top:8px"><button type="button" class="btn ghost sm" data-a="copywp">Copy weapons</button></div></details>`;
   }
   /* a unit's own characteristics: M, T, Sv, W (per model), Ld, OC */

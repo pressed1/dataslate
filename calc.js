@@ -313,7 +313,7 @@ function run() {
   timer = setTimeout(() => {
     const av = available(); const buffs = activeBuffs(av); const t = tgt();
     const lines = phaseLines(buffs);
-    $('wlist').innerHTML = lines.length ? lines.map((l, j) => `${l.alts > 1 && (j === 0 || lines[j - 1].gk !== l.gk) ? `<p class="altn">${l.alts} profiles, pick one (or none)</p>` : ''}<label class="wl${l.off ? ' off' : ''}${l.alts > 1 ? ' alt' : ''}"><input type="checkbox" data-gk="${esc(l.gk)}" data-wi="${l.wi}"${l.off ? '' : ' checked'}><span><b>${l.count}×</b> ${esc(l.name)}</span><span class="mut">A${esc(l.rec.A)} ${l.rec.k ? l.rec.k + '+' : 'auto'} S${esc(l.rec.S)} AP${esc(l.rec.AP)} D${esc(l.rec.D)}${l.rec.kw ? ' · ' + esc(l.rec.kw) : ''}</span></label>`).join('') : `<p class="note">No ${S.phase === 'fight' ? 'melee' : 'ranged'} weapons in this loadout.</p>`;
+    $('wlist').innerHTML = lines.length ? lines.map((l, j) => `${l.alts > 1 && (j === 0 || lines[j - 1].gk !== l.gk) ? `<p class="altn">${l.alts} profiles, pick one (or none)</p>` : ''}<label class="wl${l.off ? ' off' : ''}${l.alts > 1 ? ' alt' : ''}"><input type="checkbox" data-gk="${esc(l.gk)}" data-wi="${l.wi}"${l.off ? '' : ' checked'}><span><b>${l.count}×</b> ${esc(l.name)}</span><span class="mut">A${esc(l.rec.A)} ${l.rec.k ? l.rec.k + '+' : 'auto'} S${esc(l.rec.S)} AP${esc(l.rec.AP)} D${esc(l.rec.D)}${l.rec.kw ? ' · ' + window.Keywords.html(l.rec.kw) : ''}</span></label>`).join('') : `<p class="note">No ${S.phase === 'fight' ? 'melee' : 'ranged'} weapons in this loadout.</p>`;
     const r = E.simulate(lines.filter((l) => !l.off).map((l) => ({p: l.p, count: l.count})), t, S.sit, TRIALS);
     last = Object.assign(r, {buffs});
     show(r);

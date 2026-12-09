@@ -224,7 +224,7 @@ function unitCard(u, pi) {
         <button class="btn sm" data-sheet type="button">Datasheet</button>
       </div></div>
     <details class="ud"><summary>Weapons, notes and attach</summary>
-      ${d ? `<div class="wtab">${d.w.map((w) => `<div><b>${esc(w.n)}</b> <span class="mut">${w.m ? 'Melee' : esc(w.r)} · A${esc(w.A)} ${w.k ? w.k + '+' : '—'} S${esc(w.S)} AP${esc(w.AP)} D${esc(w.D)}${w.kw ? ' · ' + esc(w.kw) : ''}</span></div>`).join('')}</div>` : '<p class="note">Not matched to a datasheet.</p>'}
+      ${d ? `<div class="wtab">${d.w.map((w) => `<div><b>${esc(w.n)}</b> <span class="mut">${w.m ? 'Melee' : esc(w.r)} · A${esc(w.A)} ${w.k ? w.k + '+' : '—'} S${esc(w.S)} AP${esc(w.AP)} D${esc(w.D)}${w.kw ? ' · ' + window.Keywords.html(w.kw) : ''}</span></div>`).join('')}</div>` : '<p class="note">Not matched to a datasheet.</p>'}
       ${u.gear?.length ? `<p class="note">From the list: ${esc(u.gear.join(', '))}</p>` : ''}
       <label class="f" style="margin-top:8px">Leading<select data-attach><option value="">Not attached</option>${others.map((o) => `<option value="${esc(o.id)}"${o.id === u.attach ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</select></label>
     </details></div>`;
@@ -509,7 +509,7 @@ function openSheet(pi, id) {
   const st = d.st || {}; const df = d.df || {};
   const stat = (k, l) => `<div class="sv"><span>${l}</span><b>${esc(st[k] ?? '–')}</b></div>`;
   const wl = (m) => d.w.filter((w) => w.m === m);
-  const wt = (ws, melee) => ws.length ? `<table class="wt"><thead><tr><th>${melee ? 'Melee' : 'Ranged'}</th>${melee ? '' : '<th>Range</th>'}<th>A</th><th>${melee ? 'WS' : 'BS'}</th><th>S</th><th>AP</th><th>D</th></tr></thead><tbody>${ws.map((w) => `<tr><td><b>${esc(w.n)}</b>${w.kw ? `<div class="mut">${esc(w.kw)}</div>` : ''}</td>${melee ? '' : `<td>${esc(w.r)}</td>`}<td>${esc(w.A)}</td><td>${w.k ? w.k + '+' : 'N/A'}</td><td>${esc(w.S)}</td><td>${esc(w.AP)}</td><td>${esc(w.D)}</td></tr>`).join('')}</tbody></table>` : '';
+  const wt = (ws, melee) => ws.length ? `<table class="wt"><thead><tr><th>${melee ? 'Melee' : 'Ranged'}</th>${melee ? '' : '<th>Range</th>'}<th>A</th><th>${melee ? 'WS' : 'BS'}</th><th>S</th><th>AP</th><th>D</th></tr></thead><tbody>${ws.map((w) => `<tr><td><b>${esc(w.n)}</b>${w.kw ? `<div class="mut">${window.Keywords.html(w.kw)}</div>` : ''}</td>${melee ? '' : `<td>${esc(w.r)}</td>`}<td>${esc(w.A)}</td><td>${w.k ? w.k + '+' : 'N/A'}</td><td>${esc(w.S)}</td><td>${esc(w.AP)}</td><td>${esc(w.D)}</td></tr>`).join('')}</tbody></table>` : '';
   const extras = [df.inv ? `Invulnerable save ${df.inv}+` : '', df.fnp ? `Feel No Pain ${df.fnp}+` : '', df.fnpm ? `Feel No Pain ${df.fnpm}+ vs mortal wounds${df.psy ? ' and psychic attacks' : ''}` : '', df.sh ? '−1 to wound vs higher-Strength attacks' : '', df.md ? '−1 Damage to attacks against it' : '', df.hd ? 'Halves damage' : ''].filter(Boolean);
   $('sheet').innerHTML = `<h2>${esc(d.n)}</h2><div class="mut">${esc(d.f)} · ${esc(G.players[pi].name)}${u.pts ? ` · ${u.pts} pts` : ''} · ${alive(u)}/${u.models} models · ${Math.max(0, u.left)}/${u.models * u.W} wounds</div>
     <div class="stats">${stat('M', 'M')}${stat('T', 'T')}${stat('SV', 'Sv')}${stat('W', 'W')}${stat('LD', 'Ld')}${stat('OC', 'OC')}</div>
