@@ -242,7 +242,7 @@
 
 
   /* ---- leader -> bodyguard links: lt = [[faction, unit name], ...] ---- */
-  const FMT = 11;
+  const FMT = 12;
   const words = (s) => String(s).toLowerCase().replace(/[’']/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean)
     .map((w) => w.replace(/men$/, 'man').replace(/(?<=..)(es|s)$/, ''));
   function nameMatch(target, name) {
@@ -338,8 +338,10 @@
             for (const g of or(get(m, 'groups', []), [])) {
               const opts = [];
               for (const o of get(g, 'options', [])) {
+                if (get(o, 'max') === 0 || get(o, 'unitMax') === 0) continue;
                 const ws = or(get(o, 'weapons'), []).filter((w) => isDict(w) && T(get(w, 'A'))).map(W);
                 const od = {n: get(o, 'name'), w: ws};
+                if (+get(o, 'pts', 0) > 0) od.p = +get(o, 'pts');
                 if (T(get(o, 'ability'))) od.a = get(o, 'ability');
                 if (T(get(o, 'unitMax')) || T(get(o, 'max'))) od.cap = or(get(o, 'unitMax'), get(o, 'max'));
                 if (T(get(o, 'per'))) { od.per = o.per; od.pm = or(get(o, 'perMax'), 1); }

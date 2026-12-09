@@ -87,9 +87,12 @@
       l.units.push(e); map[k] = e;
       // wargear: pick the option named in the list's gear lines
       const gear = (u.gear || []).map(n).join(' | ');
+      // singular/plural don't matter: "2x Ectoplasma Cannon" is the option "2 ectoplasma cannons"
+      const sg = (x) => x.replace(/s\b/g, '');
+      const gearS = sg(gear);
       d.L.forEach((ln, li) => ln.g.forEach((g, gi) => {
         let pick = -1, len = 0;
-        g.o.forEach((o, oi) => { const on = n(o.n); if (on.length > len && gear.includes(on)) { pick = oi; len = on.length; } });
+        g.o.forEach((o, oi) => { const on = sg(n(o.n)); if (on.length > len && gearS.includes(on)) { pick = oi; len = on.length; } });
         if (pick >= 0) e.opts[li + '|' + gi] = pick;
       }));
       e._enh = u.enh; e._gear = gear;
@@ -208,7 +211,7 @@
     const counts = u ? X.sizeLines(u, m) : [];
     const gearRows = u ? u.L.map((l, li) => (!counts[li] || !l.g.length) ? '' : `<div class="gl"><div class="gln">${esc(l.n)} <span class="mut">×${counts[li]}</span></div><div class="uc" style="margin-top:4px">${l.g.map((g, gi) => {
       const ch = X.optChoice(u, e, li, gi);
-      const opts = (g.mn > 0 ? '' : `<option value="-1"${ch < 0 ? ' selected' : ''}>None</option>`) + g.o.map((o, oi) => `<option value="${oi}"${oi === ch ? ' selected' : ''}>${esc(o.n)}${o.cap ? ` (max ${o.cap})` : o.per ? ` (${o.pm || 1} per ${o.per})` : ''}</option>`).join('');
+      const opts = (g.mn > 0 ? '' : `<option value="-1"${ch < 0 ? ' selected' : ''}>None</option>`) + g.o.map((o, oi) => `<option value="${oi}"${oi === ch ? ' selected' : ''}>${esc(o.n)}${o.p && !o.d ? ` (+${o.p} pts)` : ''}${o.cap ? ` (max ${o.cap})` : o.per ? ` (${o.pm || 1} per ${o.per})` : ''}</option>`).join('');
       return `<label class="f">${esc(g.n)}<select data-k="opt" data-o="${li}|${gi}">${opts}</select></label>`;
     }).join('')}</div></div>`).join('') : '';
     const gearTxt = u ? X.wargear(DATA, L, e) : [];

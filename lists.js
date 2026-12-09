@@ -105,7 +105,8 @@
   function copyIndex(list, e) { let k = 0; for (const x of list.units) { if (x.n === e.n) k++; if (x === e) break; } return k || 1; }
   function optChoice(u, e, li, gi) { const k = li + '|' + gi; const g = u.L[li].g[gi]; if (e.opts && k in e.opts) return e.opts[k]; const d = g.o.findIndex((o) => o.d); return d >= 0 ? d : (g.mn > 0 ? 0 : -1); }
   /* chosen wargear as text, e.g. ["3x Castellan Axe", "1x Vexilla"] */
-  function wargear(DATA, list, e) {
+  /* chosen wargear with the number of models each choice covers */
+  function gearLines(DATA, list, e) {
     const u = ds(DATA, list.fac, e.n); if (!u) return [];
     const counts = sizeLines(u, entryModels(DATA, list, e)); const size = counts.reduce((a, b) => a + b, 0); const out = [];
     u.L.forEach((l, li) => {
@@ -114,14 +115,19 @@
         const ch = optChoice(u, e, li, gi); if (ch < 0) return;
         const o = g.o[ch]; let n = counts[li];
         if (o.cap) n = Math.min(n, o.cap); if (o.per) n = Math.min(n, Math.floor(size / o.per) * (o.pm || 1));
-        if (n > 0) out.push(`${n}x ${o.n}`);
+        if (n > 0) out.push({n, o, d: !!o.d});
       });
     });
     return out;
   }
+  /* chosen wargear as text, e.g. ["3x Castellan Axe", "1x Vexilla"] */
+  function wargear(DATA, list, e) { return gearLines(DATA, list, e).map((x) => `${x.n}x ${x.o.n}`); }
+  /* points for wargear changes: each option's points for each model that takes it; a default loadout is already in the base points */
+  function gearPts(DATA, list, e) { return gearLines(DATA, list, e).reduce((z, x) => z + (x.d || !x.o.p ? 0 : x.o.p * x.n), 0); }
   function entryPts(DATA, list, e) {
     const u = ds(DATA, list.fac, e.n); if (!u) return 0;
     let p = priceFor(u, entryModels(DATA, list, e), copyIndex(list, e));
+    p += gearPts(DATA, list, e);
     if (e.enh) { const x = enhFor(DATA, list, u).find((x) => x.n === e.enh); if (x) p += x.pts; }
     return p;
   }
@@ -311,5 +317,5 @@
     txt.INV = v.INV == null ? '–' : v.INV + '+' + (star ? '*' : '');
     return {txt, up};
   }
-  window.Lists = {dispOptions, dispOf, pack, unpack, shareLink, sizeLines, priceFor, tableFor, copyIndex, optChoice, wargear, all, get, put, remove, blank, uid, ds, chapters, unitsFor, detsFor, enhFor, canLead, entryPts, entryModels, total, dpUsed, check, toText, SIZE, isChar, kwHas, norm, statMods, effectsFor, applyStats};
+  window.Lists = {dispOptions, dispOf, pack, unpack, shareLink, sizeLines, priceFor, tableFor, copyIndex, optChoice, wargear, gearLines, gearPts, all, get, put, remove, blank, uid, ds, chapters, unitsFor, detsFor, enhFor, canLead, entryPts, entryModels, total, dpUsed, check, toText, SIZE, isChar, kwHas, norm, statMods, effectsFor, applyStats};
 })();
