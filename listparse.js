@@ -42,7 +42,7 @@ function parseList(text) {
   const fac = detectFaction(lines);
   const det = fac ? detectDetachment(lines, fac) : '';
   const units = []; let cur = null;
-  const ptsRe = /[\(\[]\s*([\d,]+)\s*(?:points|pts|pt)\s*[\)\]]|[\s:]([\d,]+)\s*(?:points|pts)\s*$/i;
+  const ptsRe = /[\(\[]\s*([\d,]+)\s*(?:points|pts|pt)\s*[\)\]]|[\s:]([\d,]+)\s*(?:points|pts)\s*$|\[\s*([\d,]{2,})\s*\]\s*$/i;
   let first = true, top = -1;
   for (const rawLine of lines) {
     const line = rawLine.trim();
@@ -55,26 +55,31 @@ function parseList(text) {
     // "• Leading: Bloodletters" under a leader names the unit it leads
     if (lm && /^leading/i.test(lm[0]) && cur && !ptsRe.test(clean)) { cur.leads = clean.slice(lm[0].length).replace(/\s*[\(\[].*$/, '').trim(); continue; }
     if (lm) clean = clean.slice(lm[0].length);
+    let tagInfo = null, warl = false, tm;
+    while ((tm = clean.match(/^\[([A-Z]\d*)\]\s*/))) { if (tm[1] === 'W') warl = true; else tagInfo = tm[1]; clean = clean.slice(tm[0].length); }
     const pm = clean.match(ptsRe);
-    const upgrade = pm && /[\(\[]\s*\+/.test(clean);
+    const upgrade = pm && /[\(\[]\s*\+\s*[\d,]+\s*(?:pts|points|pt)\s*[\)\]]/i.test(clean);
     let asUnit = pm && !upgrade && (!indented || lm) && !/^\+\+|^strike force|^incursion|^onslaught|army roster|^\+|^total|^battle size/i.test(clean);
-    if (pm && !upgrade && indented && !lm) { const nm = clean.slice(0, pm.index).replace(/[:\-–]\s*$/, '').trim(); const x = matchUnit(nm, fac); if (x && norm(x.n) === norm(nm.replace(/^\d+\s*[x×]\s*/i, '').replace(/\s*[x×]\s*\d+\s*$/i, ''))) asUnit = true; }
+    if (pm && !upgrade && indented && !lm) { const nm = clean.slice(0, pm.index).replace(/[:\-–]\s*$/, '').replace(/\s*\(.*\)\s*$/, '').trim(); const x = matchUnit(nm, fac); if (x && norm(x.n) === norm(nm.replace(/^\d{1,2}\s*(?:[x×]\s*|\s+(?=[A-Za-z]))/i, '').replace(/\s*[x×]\s*\d+\s*$/i, ''))) asUnit = true; }
     if (asUnit) {
-      const pts = +(pm[1] || pm[2]).replace(/,/g, '');
+      const pts = +(pm[1] || pm[2] || pm[3]).replace(/,/g, '');
       let name = clean.slice(0, pm.index).replace(/[:\-–]\s*$/, '').trim();
-      const tail = clean.slice(pm.index + pm[0].length).replace(/^\s*[:\-–]\s*/, '');
+      let tail = clean.slice(pm.index + pm[0].length).replace(/^\s*[:\-–]\s*/, '');
+      // "Rhino (HKM)" or "10 Terminator Assault Squad (U: FA (+10), 7x SSaTH)": the brackets are the unit's gear
+      const pp = name.match(/\s*\((.*)\)\s*$/);
+      if (pp && matchUnit(name.slice(0, pp.index), fac)) { name = name.slice(0, pp.index).trim(); tail = pp[1] + (tail ? ', ' + tail : ''); }
       let models = null;
-      const mult = name.match(/^(\d+)\s*[x×]\s*/i); if (mult) { models = +mult[1]; name = name.slice(mult[0].length); }
+      const mult = name.match(/^(\d{1,2})\s*(?:[x×]\s*|\s+(?=[A-Za-z]))/i); if (mult) { models = +mult[1]; name = name.slice(mult[0].length); }
       const suf = name.match(/\s*[x×]\s*(\d+)\s*$/i); if (suf) { models = +suf[1]; name = name.slice(0, suf.index).trim(); }
       let u = matchUnit(name, fac);
       if (isFirst && u && (pts >= 500 || norm(u.n) !== norm(name))) { cur = null; continue; } // list title line
       if (u && u.n && norm(name) !== norm(fac) && pts < 3000) {
-        cur = {name: u.n, typed: name, fac: u.f, pts, models, enh: '', warlord: false, gear: [], childCount: 0};
+        cur = {name: u.n, typed: name, fac: u.f, pts, models, enh: '', warlord: warl, gear: [], childCount: 0, tag: tagInfo};
         if (lm && top >= 0) cur.ledBy = top;
         units.push(cur);
       } else if (!u && isFirst) { cur = null;
       } else if (!u && pts < 1000 && name.length > 2 && !/army|roster|list|points|strike force/i.test(name)) {
-        cur = {name: '', typed: name, fac, pts, models, enh: '', warlord: false, gear: [], childCount: 0};
+        cur = {name: '', typed: name, fac, pts, models, enh: '', warlord: warl, gear: [], childCount: 0, tag: tagInfo};
         units.push(cur);
       } else cur = null;
       if (cur && !lm) top = units.length - 1;
@@ -89,6 +94,10 @@ function parseList(text) {
     const want = norm(u.leads);
     const j = units.findIndex((v, k) => k !== i && v.name && norm(v.name) === want && v.ledBy == null);
     if (j >= 0) units[j].ledBy = i;
+  });
+  units.forEach((u) => {
+    const m = u.tag && u.tag.match(/^B(\d+)$/); if (!m || u.ledBy != null) return;
+    const j = units.findIndex((v) => v.tag === 'L' + m[1]); if (j >= 0) u.ledBy = j;
   });
   for (const u of units) {
     const d = u.name ? ds(u.fac, u.name) : null;
