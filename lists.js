@@ -114,6 +114,7 @@
       l.g.forEach((g, gi) => {
         const ch = optChoice(u, e, li, gi); if (ch < 0) return;
         const o = g.o[ch]; let n = counts[li];
+        const cap0 = e.cnt && e.cnt[li + '|' + gi]; if (cap0 != null) n = Math.min(n, cap0);
         if (o.cap) n = Math.min(n, o.cap); if (o.per) n = Math.min(n, Math.floor(size / o.per) * (o.pm || 1));
         if (n > 0) out.push({n, o, d: !!o.d});
       });
@@ -192,12 +193,16 @@
     const wl = list.units.filter((e) => e.warlord).length;
     if (list.units.length && !wl) out.push({lvl: 'warn', t: 'No Warlord chosen.'});
     if (wl > 1) out.push({lvl: 'bad', t: 'More than one Warlord.'});
-    const led = {};
+    const led = {}, sup = {};
     for (const e of list.units) if (e.lead) {
       const L = ds(DATA, list.fac, e.n); const tgt = list.units.find((x) => x.id === e.lead); const T = tgt && ds(DATA, list.fac, tgt.n);
       if (!tgt) continue;
-      if (L && T && !canLead(L, T)) out.push({lvl: 'warn', t: `${e.n} doesn’t list ${tgt.n} as a unit it can lead.`});
-      (led[e.lead] ||= []).push(L);
+      const isSup = !!e.sup;
+      if (L && T && !canLead(L, T)) out.push({lvl: 'warn', t: `${e.n} doesn’t list ${tgt.n} as a unit it can ${isSup ? 'support' : 'lead'}.`});
+      ((isSup ? sup : led)[e.lead] ||= []).push(L);
+    }
+    for (const [id, ls] of Object.entries(sup)) if (ls.length > 1) {
+      const tgt = list.units.find((x) => x.id === id); out.push({lvl: 'bad', t: `${tgt ? tgt.n : 'A unit'} has ${ls.length} Support characters; one is the limit.`});
     }
     for (const [id, ls] of Object.entries(led)) if (ls.length > 1 && !ls.slice(1).every((L) => L && allowsSecondLeader(L))) {
       const tgt = list.units.find((x) => x.id === id); out.push({lvl: 'warn', t: `${tgt ? tgt.n : 'A unit'} has ${ls.length} leaders. Check their Leader rules allow it.`});
@@ -229,7 +234,7 @@
         if (m > 1) L.push(`  • ${m} models`);
         if (e.enh) { const u0 = ds(DATA, list.fac, e.n); const x = u0 && enhFor(DATA, list, u0).find((y) => y.n === e.enh); L.push(`  • ${x && x.up ? 'Upgrade' : 'Enhancement'}: ${e.enh}${x ? ` (+${x.pts} pts)` : ''}`); }
         for (const w of wargear(DATA, list, e)) L.push(`  • ${w}`);
-        if (e.lead) { const t = list.units.find((x) => x.id === e.lead); if (t) L.push(`  • Leading: ${t.n}`); }
+        if (e.lead) { const t = list.units.find((x) => x.id === e.lead); if (t) L.push(`  • ${e.sup ? 'Supporting' : 'Leading'}: ${t.n}`); }
         L.push('');
       }
     }
@@ -245,6 +250,8 @@
       const a = [e.n, e.size || 0]; const x = {};
       if (e.opts && Object.keys(e.opts).length) x.o = e.opts; if (e.warlord) x.w = 1; if (e.enh) x.e = e.enh;
       if (e.lead) { const k = list.units.findIndex((y) => y.id === e.lead); if (k >= 0) x.l = k; }
+      if (e.sup) x.s = 1;
+      if (e.cnt && Object.keys(e.cnt).length) x.n = e.cnt;
       if (Object.keys(x).length) a.push(x); return a; })};
     const raw = new TextEncoder().encode(JSON.stringify(o));
     if (typeof CompressionStream === 'function') { try { return '1' + b64u(await pipe(raw, new CompressionStream('deflate-raw'))); } catch (e) {} }
@@ -256,7 +263,7 @@
     const o = JSON.parse(new TextDecoder().decode(bytes));
     if (!o || o.v !== 1 || !Array.isArray(o.u)) throw new Error('That link doesn’t contain a Dataslate list.');
     const l = blank(o.f); l.name = o.n || ''; l.chapter = o.c || ''; l.limit = +o.l || 2000; l.dets = Array.isArray(o.d) ? o.d : []; l.disp = o.p || '';
-    l.units = o.u.map((a) => { const x = a[2] || {}; return {id: uid(), n: a[0], size: +a[1] || 0, opts: x.o || {}, warlord: !!x.w, enh: x.e || '', lead: '', _l: x.l}; });
+    l.units = o.u.map((a) => { const x = a[2] || {}; return {id: uid(), n: a[0], size: +a[1] || 0, opts: x.o || {}, warlord: !!x.w, enh: x.e || '', lead: '', sup: !!x.s, cnt: x.n || {}, _l: x.l}; });
     l.units.forEach((e) => { if (e._l != null && l.units[e._l]) e.lead = l.units[e._l].id; delete e._l; });
     return l;
   }

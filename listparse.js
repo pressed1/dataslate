@@ -42,6 +42,7 @@ function parseList(text) {
   const fac = detectFaction(lines);
   const det = fac ? detectDetachment(lines, fac) : '';
   const units = []; let cur = null;
+  let attachPending = false, pendingChars = [];
   const ptsRe = /[\(\[]\s*([\d,]+)\s*(?:points|pts|pt)\s*[\)\]]|[\s:]([\d,]+)\s*(?:points|pts)\s*$|\[\s*([\d,]{2,})\s*\]\s*$/i;
   let first = true, top = -1;
   for (const rawLine of lines) {
@@ -51,11 +52,14 @@ function parseList(text) {
     const indented = /^\s{2,}|^\s*[•◦\-\*·└├│┗┣╰]/.test(rawLine) || /^[•◦\-\*·└├│┗┣╰]/.test(line);
     let clean = line.replace(/^[•◦\-\*·+└├│┗┣╰─\s]+/, '');
     // "└ Leads: Allarus Custodians ×3 (270 pts)": a bodyguard unit led by the unit above
-    const lm = clean.match(/^(?:leads?|leading|attached to|attached|bodyguard)\s*:\s*/i);
+    const lm = clean.match(/^(?:supporting|supports|leads?|leading|attached to|attached|bodyguard)\s*:\s*/i);
     // "• Leading: Bloodletters" under a leader names the unit it leads
+    if (lm && /^supporting|^supports/i.test(lm[0]) && cur && !ptsRe.test(clean)) { cur.supLeads = clean.slice(lm[0].length).replace(/\s*[\(\[].*$/, '').trim(); continue; }
     if (lm && /^leading/i.test(lm[0]) && cur && !ptsRe.test(clean)) { cur.leads = clean.slice(lm[0].length).replace(/\s*[\(\[].*$/, '').trim(); continue; }
     if (lm) clean = clean.slice(lm[0].length);
+    if (/^[↳>]\s*attached to\s*:?\s*$/i.test(clean)) { attachPending = true; continue; }
     let tagInfo = null, warl = false, tm;
+    if (/\[warlord\]/i.test(clean)) { warl = true; clean = clean.replace(/\[warlord\]/i, '').replace(/\s{2,}/g, ' '); }
     while ((tm = clean.match(/^\[([A-Z]\d*)\]\s*/))) { if (tm[1] === 'W') warl = true; else tagInfo = tm[1]; clean = clean.slice(tm[0].length); }
     const pm = clean.match(ptsRe);
     const upgrade = pm && /[\(\[]\s*\+\s*[\d,]+\s*(?:pts|points|pt)\s*[\)\]]/i.test(clean);
@@ -77,6 +81,10 @@ function parseList(text) {
         cur = {name: u.n, typed: name, fac: u.f, pts, models, enh: '', warlord: warl, gear: [], childCount: 0, tag: tagInfo};
         if (lm && top >= 0) cur.ledBy = top;
         units.push(cur);
+        const idx = units.length - 1;
+        // "Attached to:" closes a block: the characters above it join this unit (leader or support, by datasheet)
+        if (attachPending) { for (const c of pendingChars) { if (c.sup) { units[c.idx].supOf = idx; units[c.idx].sup = true; } else cur.ledBy = c.idx; } pendingChars = []; attachPending = false; }
+        else if (u.ch) pendingChars.push({idx, sup: pendingChars.length > 0}); // first character in a block leads, the next one supports
       } else if (!u && isFirst) { cur = null;
       } else if (!u && pts < 1000 && name.length > 2 && !/army|roster|list|points|strike force/i.test(name)) {
         cur = {name: '', typed: name, fac, pts, models, enh: '', warlord: warl, gear: [], childCount: 0, tag: tagInfo};
@@ -95,9 +103,19 @@ function parseList(text) {
     const j = units.findIndex((v, k) => k !== i && v.name && norm(v.name) === want && v.ledBy == null);
     if (j >= 0) units[j].ledBy = i;
   });
+  units.forEach((u, i) => {
+    if (!u.supLeads) return;
+    const want = norm(u.supLeads);
+    const j = units.findIndex((v, k) => k !== i && v.name && norm(v.name) === want);
+    if (j >= 0) u.supOf = j;
+  });
   units.forEach((u) => {
     const m = u.tag && u.tag.match(/^B(\d+)$/); if (!m || u.ledBy != null) return;
     const j = units.findIndex((v) => v.tag === 'L' + m[1]); if (j >= 0) u.ledBy = j;
+  });
+  units.forEach((u) => {
+    const m = u.tag && u.tag.match(/^S(\d+)$/); if (!m || u.supOf != null) return;
+    const j = units.findIndex((v) => v.tag === 'B' + m[1]); if (j >= 0) { u.supOf = j; u.sup = true; }
   });
   for (const u of units) {
     const d = u.name ? ds(u.fac, u.name) : null;
@@ -107,7 +125,7 @@ function parseList(text) {
 }
 function parseChild(u, text) {
   for (const part of text.split(/,\s*(?![^()]*\))/)) {
-    const t = part.replace(/^[\s·•◦\-\*]+/, '').trim(); if (!t) continue;
+    const t = part.replace(/^[\s·•◦\-\*]+/, '').replace(/^(?:gear|wargear|weapons?)\s*:\s*/i, '').trim(); if (!t) continue;
     if (/^warlord$/i.test(t)) { u.warlord = true; continue; }
     const em = t.match(/^(?:enhancements?|upgrades?)\s*:\s*(.+)$/i); if (em) { u.enh = em[1].replace(/\s*[\(\[].*$/, '').trim(); continue; }
     const cm = t.match(/^(\d+)\s*[x×]\s*(.+)$/i);

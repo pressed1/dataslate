@@ -78,7 +78,7 @@
     r.units.forEach((u, k) => {
       const d = u.name ? X.ds(DATA, fac, u.name) : null;
       if (!d) { missed.push(u.typed || u.name || 'a unit'); return; }
-      const e = {id: X.uid(), n: d.n, size: 0, warlord: !!u.warlord, enh: '', lead: '', opts: {}};
+      const e = {id: X.uid(), n: d.n, size: 0, warlord: !!u.warlord, enh: '', lead: '', opts: {}, cnt: {}};
       const tiers = d.p || [];
       let si = tiers.findIndex((t) => +t[0] === +u.models);
       if (si < 0) si = tiers.findIndex((t) => +t[1] === +u.pts);
@@ -95,6 +95,17 @@
         g.o.forEach((o, oi) => { const on = sg(n(o.n)); if (on.length > len && gearS.includes(on)) { pick = oi; len = on.length; } });
         if (pick >= 0) e.opts[li + '|' + gi] = pick;
       }));
+      // "7x Storm Shield and Thunder Hammer": one group can't split a line, so the count caps how many models take it
+      const lineN = X.sizeLines(d, u.models || 0);
+      (u.gear || []).map(n).forEach((item) => {
+        const m = item.match(/^(\d+)\s*[x×]\s*(.+)$/); if (!m) return;
+        let left = +m[1]; const want = sg(m[2]);
+        d.L.forEach((ln, li) => ln.g.forEach((g, gi) => {
+          const k = li + '|' + gi; if (left <= 0 || !(k in e.opts)) return;
+          if (sg(n(g.o[e.opts[k]].n)) !== want) return;
+          const c = Math.min(left, lineN[li] || 0); if (c > 0) { e.cnt[k] = (e.cnt[k] || 0) + c; left -= c; }
+        }));
+      });
       e._enh = u.enh; e._gear = gear;
     });
     // enhancements need the detachments set first
@@ -106,6 +117,7 @@
       delete e._enh; delete e._gear;
     }
     r.units.forEach((u, k) => { if (u.ledBy != null && map[u.ledBy] && map[k]) map[u.ledBy].lead = map[k].id; });
+    r.units.forEach((u, k) => { if (u.supOf != null && map[u.supOf] && map[k]) { map[k].lead = map[u.supOf].id; map[k].sup = true; } });
     if (!l.units.some((e) => e.warlord)) { const c = l.units.find((e) => X.isChar(X.ds(DATA, fac, e.n) || {})); if (c) c.warlord = true; }
     const listed = r.units.reduce((z, u) => z + (+u.pts || 0), 0);
     return {list: l, missed, listed};
@@ -204,7 +216,8 @@
   }
   function unitCard(e) {
     const u = D(e.n); const pts = X.entryPts(DATA, L, e); const m = X.entryModels(DATA, L, e);
-    const leader = L.units.find((x) => x.lead === e.id);
+    const leader = L.units.find((x) => x.lead === e.id && !x.sup);
+    const support = L.units.find((x) => x.lead === e.id && x.sup);
     const ch = u && X.isChar(u);
     const k = X.copyIndex(L, e);
     const sizes = (u && u.p || []).map((t, i) => `<button type="button" class="size${i === (e.size || 0) ? ' on' : ''}" aria-pressed="${i === (e.size || 0)}" data-a="size" data-i="${i}"><b>${t[0]}</b> model${t[0] > 1 ? 's' : ''}<span>${X.priceFor(u, +t[0], k)} pts</span></button>`).join('');
@@ -223,9 +236,9 @@
     const leadable = targets.filter((x) => { const T = D(x.n); return T && X.canLead(u, T); });
     const curBad = e.lead && !leadable.some((x) => x.id === e.lead) ? L.units.find((x) => x.id === e.lead) : null;
     const dupNo = (x) => L.units.filter((y) => y.n === x.n).length > 1 ? ` (${L.units.filter((y) => y.n === x.n).indexOf(x) + 1})` : '';
-    const leadOpts = `<option value="">Not leading a unit</option>` + leadable.map((x) => `<option value="${esc(x.id)}"${x.id === e.lead ? ' selected' : ''}>${esc(x.n)}${dupNo(x)}</option>`).join('') + (curBad ? `<option value="${esc(curBad.id)}" selected>${esc(curBad.n)} (can’t lead)</option>` : '');
+    const leadOpts = `<option value="">${e.sup ? 'Not supporting a unit' : 'Not leading a unit'}</option>` + leadable.map((x) => `<option value="${esc(x.id)}"${x.id === e.lead ? ' selected' : ''}>${esc(x.n)}${dupNo(x)}</option>`).join('') + (curBad ? `<option value="${esc(curBad.id)}" selected>${esc(curBad.n)} (can’t lead)</option>` : '');
     const sub = [m > 1 ? `${m} models` : '', u ? u.kw.filter((k) => /^(Infantry|Vehicle|Monster|Mounted|Beast|Swarm|Epic Hero|Battleline|Dedicated Transport|Fly|Titanic)$/i.test(k)).join(' · ') : 'Not in the current datasheets',
-      leader ? `Led by ${leader.n}` : '', e.lead ? `Leading ${(L.units.find((x) => x.id === e.lead) || {}).n || ''}` : ''].filter(Boolean).join(' · ');
+      leader ? `Led by ${leader.n}` : '', support ? `Supported by ${support.n}` : '', e.lead ? `${e.sup ? 'Supporting' : 'Leading'} ${(L.units.find((x) => x.id === e.lead) || {}).n || ''}` : ''].filter(Boolean).join(' · ');
     const min = !!e.min; const cls = classOf(u);
     const eh = e.enh ? enh.find((x) => x.n === e.enh) : null;
     const abRows = (u && u.as ? u.as : []).map((a) => `<div class="ab"><b>${esc(a.n)}</b>${a.d ? `<p>${esc(a.d)}</p>` : ''}</div>`).join('');
@@ -237,7 +250,7 @@
       ${u && u.kw && u.kw.length ? `<p class="kws"><b>Keywords</b> ${esc(u.kw.join(', '))}</p>` : ''}
       ${u && u.p && u.p.length > 1 ? `<div class="sizes" role="group" aria-label="Unit size">${sizes}</div>` : ''}
       <div class="uc">
-        ${canLeadAny && (leadable.length || curBad) ? `<label class="f">Leading<select data-k="lead">${leadOpts}</select></label>` : canLeadAny ? '<p class="note" style="margin:0;align-self:end">No unit in this list it can lead yet.</p>' : ''}
+        ${canLeadAny && (leadable.length || curBad) ? `<label class="f">Leading<select data-k="lead">${leadOpts}</select></label><label class="f" style="flex:0 0 auto"><input type="checkbox" data-k="sup"${e.sup ? ' checked' : ''}> Support</label>` : canLeadAny ? '<p class="note" style="margin:0;align-self:end">No unit in this list it can lead yet.</p>' : ''}
         ${enh.length || e.enh ? `<label class="f">${ch && !u.epic ? 'Enhancement' : 'Upgrade'}<select data-k="enh">${enhOpts}</select></label>` : ''}
       </div>
       ${gearRows ? `<details class="gear"><summary><span>Wargear</span><span class="mut">${esc(gearTxt.join(', ') || 'none')}</span></summary>${gearRows}</details>` : ''}
@@ -321,6 +334,7 @@
     if (k === 'opt') { (en.opts ||= {})[e.target.dataset.o] = +e.target.value; }
     if (k === 'enh') en.enh = e.target.value;
     if (k === 'lead') en.lead = e.target.value;
+    if (k === 'sup') en.sup = e.target.checked;
     if (k === 'warlord') { for (const x of L.units) x.warlord = false; en.warlord = e.target.checked; }
     save(); renderBody();
   });
